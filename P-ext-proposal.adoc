@@ -17110,8 +17110,9 @@ UNZIP16HP is encoded in the OP-32 major opcode.
 
 Description::
 
-The UNZIP16HP instruction de-interleaves 16-bit chunks from the high 32-bit halves
-of `rs2` and `rs1` and forms a 64-bit result.
+UNZIP16HP extracts the upper halfword of each 32-bit word in `rs1` and `rs2`.
+From least to most significant, the halfwords of `rd` are bits [31:16] and
+[63:48] of `rs1`, followed by bits [31:16] and [63:48] of `rs2`.
 
 Operation::
 
