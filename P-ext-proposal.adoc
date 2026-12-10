@@ -33264,9 +33264,14 @@ when operands are even-odd register pairs:
 All of these are in major opcode OP-IMM-32. The formats here with funct3 =
 binary `010` primarily encode widening shifts left and other widening
 instructions, and those with funct3 = binary `100` encode narrowing shifts right
-and reductions. The last three formats, with funct3 = binary `110`, encode all
-the double-wide instructions, which have at least the first source and
-destination as register pairs, and often the second source operand as well.
+and reductions. The last three formats, with funct3 = binary `110`, encode
+double-wide instructions whose first source and destination are register pairs.
+A second source, when present, can be an immediate, a single register, or a
+register pair.
+
+The double-wide load-immediate instructions PLI.DB, PLI.DH, and PLUI.DH
+instead use funct3 = binary `010`. Their only register operand is the
+destination pair `rd_p`.
 
 The third format listed above, with an R bit, encodes widening adds,
 subtracts, and multiplies that may optionally read the destination for an
