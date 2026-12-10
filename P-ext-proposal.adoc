@@ -15600,7 +15600,7 @@ Operation::
 [source,pseudocode]
 ----
 a = X[rs1]
-shamt = uimm6[log2(XLEN)-1:0]
+shamt = if (XLEN == 32) then unsigned(uimm5) else unsigned(uimm6)
 
 if shamt == 0:
     d = a
