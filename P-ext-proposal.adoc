@@ -15545,9 +15545,9 @@ srari _rd_, _rs1_, _uimm6_ (RV64)
 
 Encoding::
 
-SRARI is encoded in the OP-IMM-32 major opcode with the w-uimm format as
-a scalar XLEN-wide shift right arithmetic with rounding. In RV32 the shift
-amount is 5 bits; in RV64 the shift amount is 6 bits.
+SRARI uses the OP-IMM-32 major opcode. In the `w-uimm` field (bits [26:20]),
+the bits above the shift amount are fixed: bits [26:25] are `01` on RV32,
+and bit 26 is `1` on RV64.
 
 RV32:
 
@@ -15558,7 +15558,8 @@ RV32:
     { bits: 5, name: 'rd' },
     { bits: 3, name: 0x4 },
     { bits: 5, name: 'rs1' },
-    { bits: 7, name: '01xxxxx' },
+    { bits: 5, name: 'uimm5' },
+    { bits: 2, name: 0x1 },
     { bits: 1, name: 0x0 },
     { bits: 3, name: 0x5, attr: ['SRARI'] },
     { bits: 1, name: 0x1 },
