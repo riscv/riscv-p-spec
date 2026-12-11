@@ -98,9 +98,13 @@ def parse_instructions(instr_str, availability):
 
     Platform annotations like (RV32) or (RV64) apply to all preceding
     unannotated parts since the last annotation (backward-scan).
+
+    A repeat count such as "2x `rev8`(RV32)" means the platform needs that
+    many of the listed instructions; it is returned as rv32_count or
+    rv64_count (1 when the spec gives no count).
     """
     if not instr_str or not instr_str.strip():
-        return {"rv32": [], "rv64": []}
+        return {"rv32": [], "rv64": [], "rv32_count": 1, "rv64_count": 1}
 
     instr_str = instr_str.strip()
 
@@ -123,7 +127,10 @@ def parse_instructions(instr_str, availability):
         if plat_match:
             platform = f"rv{plat_match.group(1)}"
 
-        parsed_parts.append({"insn": insn_str, "platform": platform})
+        count_match = re.match(r'[+\s]*(\d+)x\s', part)
+        count = int(count_match.group(1)) if count_match else 1
+
+        parsed_parts.append({"insn": insn_str, "platform": platform, "count": count})
 
     # Second pass: backward-scan for platform assignment
     assigned = [p["platform"] for p in parsed_parts]
@@ -137,6 +144,7 @@ def parse_instructions(instr_str, availability):
     rv32_instrs = []
     rv64_instrs = []
     generic_instrs = []
+    counts = {"rv32": 1, "rv64": 1}
 
     for i, pp in enumerate(parsed_parts):
         platform = assigned[i]
@@ -146,6 +154,9 @@ def parse_instructions(instr_str, availability):
             rv64_instrs.append(pp["insn"])
         else:
             generic_instrs.append(pp["insn"])
+        if pp["count"] != 1:
+            for plat in ([platform] if platform else ["rv32", "rv64"]):
+                counts[plat] = pp["count"]
 
     # Assign generic instructions based on availability
     if availability == 'rv32_only':
@@ -163,7 +174,13 @@ def parse_instructions(instr_str, availability):
             rv32_instrs = generic_instrs[:]
             rv64_instrs = generic_instrs[:]
 
-    return {"rv32": rv32_instrs, "rv64": rv64_instrs}
+    if not rv32_instrs:
+        counts["rv32"] = 1
+    if not rv64_instrs:
+        counts["rv64"] = 1
+
+    return {"rv32": rv32_instrs, "rv64": rv64_instrs,
+            "rv32_count": counts["rv32"], "rv64_count": counts["rv64"]}
 
 
 def split_instruction_parts(s):
