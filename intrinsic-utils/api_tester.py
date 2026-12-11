@@ -147,7 +147,7 @@ def main():
     is_clang = "clang" in result.stdout.lower() or "clang" in cc_basename
     has_riscv_prefix = cc_basename.startswith("riscv")
     if is_clang and not has_riscv_prefix:
-        xlen = "32" if "32" in args.march else "64"
+        xlen = xlen_from_march(args.march) or "64"
         clang_extra = [f"-target", f"riscv{xlen}-elf",
                        "-menable-experimental-extensions"]
         args.extra_opts = clang_extra + args.extra_opts
