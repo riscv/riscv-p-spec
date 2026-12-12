@@ -46,6 +46,16 @@ The P extension depends on Zmmul, Zba and Zbb extensions.
 
 The P extension is defined for RV32 (RV32E?) and RV64.
 
+If `misa` is nonzero and the hart implements the P extension, `misa.P`
+(bit 15 of `misa`) is set to 1.
+
+[NOTE]
+====
+`misa.P` reports support for P, not whether P extension state has been
+modified. Operating systems that make P available to user threads still
+need to save and restore each thread's P state across context switches.
+====
+
 == Loads and Stores
 
 The P extension does not define any new load or store instructions. Instead, it
