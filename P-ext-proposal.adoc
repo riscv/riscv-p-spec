@@ -56,26 +56,35 @@ It is therefore recommended (but not required) that implementations support
 misaligned accesses more efficiently than alternative code sequences that avoid
 the misalignment.
 
-==  Access to the vxsat CSR
+[[xsat-xcsr]]
+== Integer saturation flag (`xsat`) and control and status register (`xcsr`)
 
-The P extension defines instructions which can write to the vxsat CSR (introduced in the vector specification).
+The P extension provides two unprivileged read/write CSRs, `xsat` and
+`xcsr`. Bit 0 of `xsat` holds the accrued saturation flag for P
+instructions. All other bits of `xsat` are read-only zeros.
 
-This specification does not require that the `mstatus.VS` field be implemented.
-However, if the `mstatus.VS` field is implemented (e.g., because a Zve* extension is implemented), then instructions in this specification that access the vxsat register raise illegal-instruction exceptions when `mstatus.VS=Off`.
-Furthermore, if `mstatus.VS=`Initial or Clean, instructions in this specification which write `vxsat` cause `mstatus.VS` to be set to Dirty.
+Bit 0 of `xcsr` is an alias for the same flag. A write to the flag
+through either CSR is visible through both.
 
-Similarly, this specification does not require that the `vsstatus.VS` field be implemented.
-However, if the `vsstatus.VS` field is implemented and the current virtualization mode, V, is 1, the same rules additionally apply to `vsstatus.VS` field.
+A P instruction that reports saturation sets `xsat` to 1 when the
+saturation condition specified in its Operation occurs. For a packed
+instruction with this side effect, saturation in any one element sets
+the flag. A P instruction that reports no saturation leaves the flag
+unchanged, even if it was already set. Software can, for example, clear
+the flag with `csrwi xsat, 0` before a sequence of instructions and read
+bit 0 afterwards to determine whether any of them reported saturation.
 
-Note: Forcing the `mstatus.vs` to be implemented simply to save/restore `vxsat` would mean adding more bits than the actual state requiring saving/restoring.
+`xcsr` collects control and status fields associated with operations
+on the integer registers. P defines only bit 0; other extensions may
+define additional fields. Software that preserves this state across
+context switches should save and restore `xcsr`, so that all implemented
+fields are preserved together.
 
-When the `*stateen*` CSRs are implemented and P is supported but not the V extension, a VXSAT bit is added to `*stateen0`.
-
-The `*stateen*` VXSAT bit controls access to vxsat for the case when P extension is implemented without `*status.VS` being implemented.
-Whenever `misa.V` = 1, VXSAT bit of `mstateen0` is read-only zero (and hence read-only zero in hstateen0 and sstateen0 too).
-For convenience, when the stateen CSRs are implemented and misa.V = 0, then if the VXSAT bit of a controlling stateen0 CSR is zero, all P instructions in the OP-32 and OP-IMM-32 encoding space cause an illegal-instruction exception (or virtual-instruction exception, if relevant), as though they all access `vxsat`, regardless of whether they really do.
-
-Note: The P extension defines instructions with different major opcodes: OP-32, OP-IMM-32, OP, and OP-IMM; none of the instructions with a major opcode different from OP-32 or OP-IMM-32 can raise vxsat and some of the instructions with major opcode OP-32 or OP-IMM-32 can set vxsat, to facilitate implementation of the *stateen VXSAT bit, the whole set of P instructions with OP-32 or OP-IMM-32 prefix is expected to trap when misa.V=0 and *stateen.VXSAT=0.
+[NOTE]
+====
+On harts with vector state, the CSRs `xcsr` and `xsat` are entirely
+independent of the vector state, including `vcsr` and `vxsat`.
+====
 
 == Instruction Mnemonic Naming Conventions
 
@@ -2166,10 +2175,10 @@ for i = 0 .. (XLEN/8 - 1):
     b = signed(s2[(8*i+7):(8*i)])
     result = a + b
     if result > 127:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, 127)
     else if result < -128:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, -128)
     else:
         d[(8*i+7):(8*i)] = to_bits(8, result)
@@ -2179,7 +2188,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2225,10 +2234,10 @@ for i = 0 .. (XLEN/16 - 1):
     b = signed(s2[(16*i+15):(16*i)])
     result = a + b
     if result > 32767:
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = to_bits(16, 32767)
     else if result < -32768:
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = to_bits(16, -32768)
     else:
         d[(16*i+15):(16*i)] = to_bits(16, result)
@@ -2238,7 +2247,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2285,10 +2294,10 @@ for i = 0 .. 1:
     b = signed(s2[(32*i+31):(32*i)])
     result = a + b
     if result > 2147483647:
-        vxsat = 1
+        xsat = 1
         d[(32*i+31):(32*i)] = to_bits(32, 2147483647)
     else if result < -2147483648:
-        vxsat = 1
+        xsat = 1
         d[(32*i+31):(32*i)] = to_bits(32, -2147483648)
     else:
         d[(32*i+31):(32*i)] = to_bits(32, result)
@@ -2298,7 +2307,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2342,10 +2351,10 @@ b = signed(X[rs2])
 result = a + b
 
 if result > (2^(XLEN-1) - 1):
-    vxsat = 1
+    xsat = 1
     d = to_bits(XLEN, 2^(XLEN-1) - 1)
 else if result < -(2^(XLEN-1)):
-    vxsat = 1
+    xsat = 1
     d = to_bits(XLEN, -(2^(XLEN-1)))
 else:
     d = to_bits(XLEN, result)
@@ -2355,7 +2364,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2409,10 +2418,10 @@ for i = 0 .. 7:
     b = signed(s2[(8*i+7):(8*i)])
     result = a + b
     if result > 127:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, 127)
     else if result < -128:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, -128)
     else:
         d[(8*i+7):(8*i)] = to_bits(8, result)
@@ -2424,7 +2433,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2478,10 +2487,10 @@ for i = 0 .. 3:
     b = signed(s2[(16*i+15):(16*i)])
     result = a + b
     if result > 32767:
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = to_bits(16, 32767)
     else if result < -32768:
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = to_bits(16, -32768)
     else:
         d[(16*i+15):(16*i)] = to_bits(16, result)
@@ -2493,7 +2502,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2546,10 +2555,10 @@ for i = 0 .. 1:
     b = signed(s2[(32*i+31):(32*i)])
     result = a + b
     if result > 2147483647:
-        vxsat = 1
+        xsat = 1
         d[(32*i+31):(32*i)] = to_bits(32, 2147483647)
     else if result < -2147483648:
-        vxsat = 1
+        xsat = 1
         d[(32*i+31):(32*i)] = to_bits(32, -2147483648)
     else:
         d[(32*i+31):(32*i)] = to_bits(32, result)
@@ -2561,7 +2570,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2607,7 +2616,7 @@ for i = 0 .. (XLEN/8 - 1):
     b = unsigned(s2[(8*i+7):(8*i)])
     result = a + b
     if result > 255:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, 255)
     else:
         d[(8*i+7):(8*i)] = to_bits(8, result)
@@ -2617,7 +2626,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2663,7 +2672,7 @@ for i = 0 .. (XLEN/16 - 1):
     b = unsigned(s2[(16*i+15):(16*i)])
     result = a + b
     if result > 65535:
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = to_bits(16, 65535)
     else:
         d[(16*i+15):(16*i)] = to_bits(16, result)
@@ -2673,7 +2682,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2720,7 +2729,7 @@ for i = 0 .. 1:
     b = unsigned(s2[(32*i+31):(32*i)])
     result = a + b
     if result > 4294967295:
-        vxsat = 1
+        xsat = 1
         d[(32*i+31):(32*i)] = to_bits(32, 4294967295)
     else:
         d[(32*i+31):(32*i)] = to_bits(32, result)
@@ -2730,7 +2739,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2773,7 +2782,7 @@ b = unsigned(X[rs2])
 result = a + b
 
 if result > (2^XLEN - 1):
-    vxsat = 1
+    xsat = 1
     d = to_bits(XLEN, 2^XLEN - 1)
 else:
     d = to_bits(XLEN, result)
@@ -2783,7 +2792,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2837,7 +2846,7 @@ for i = 0 .. 7:
     b = unsigned(s2[(8*i+7):(8*i)])
     result = a + b
     if result > 255:
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = to_bits(8, 255)
     else:
         d[(8*i+7):(8*i)] = to_bits(8, result)
@@ -2849,7 +2858,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2902,7 +2911,7 @@ for i = 0 .. 3:
     b = unsigned(s2[(16*i+15):(16*i)])
     res = a + b
     if res > 2^16 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^16 - 1
     d[(16*i+15):(16*i)] = res[15:0]
 
@@ -2913,7 +2922,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -2966,7 +2975,7 @@ for i = 0 .. 1:
     b = unsigned(s2[(32*i+31):(32*i)])
     res = a + b
     if res > 2^32 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^32 - 1
     d[(32*i+31):(32*i)] = res[31:0]
 
@@ -2977,7 +2986,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3026,10 +3035,10 @@ for i = 0 .. (XLEN/8 - 1):
     b = signed(s2[(8*i+7):(8*i)])
     res = a - b
     if res > 2^7 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^7 - 1
     else if res < -(2^7):
-        vxsat = 1
+        xsat = 1
         res = -(2^7)
     d[(8*i+7):(8*i)] = res[7:0]
 
@@ -3038,7 +3047,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3084,10 +3093,10 @@ for i = 0 .. (XLEN/16 - 1):
     b = signed(s2[(16*i+15):(16*i)])
     res = a - b
     if res > 2^15 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^15 - 1
     else if res < -(2^15):
-        vxsat = 1
+        xsat = 1
         res = -(2^15)
     d[(16*i+15):(16*i)] = res[15:0]
 
@@ -3096,7 +3105,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3142,10 +3151,10 @@ a_lo = signed(s1[31:0])
 b_lo = signed(s2[31:0])
 res_lo = a_lo - b_lo
 if res_lo > 2^31 - 1:
-    vxsat = 1
+    xsat = 1
     res_lo = 2^31 - 1
 else if res_lo < -(2^31):
-    vxsat = 1
+    xsat = 1
     res_lo = -(2^31)
 d[31:0] = res_lo[31:0]
 
@@ -3154,10 +3163,10 @@ a_hi = signed(s1[63:32])
 b_hi = signed(s2[63:32])
 res_hi = a_hi - b_hi
 if res_hi > 2^31 - 1:
-    vxsat = 1
+    xsat = 1
     res_hi = 2^31 - 1
 else if res_hi < -(2^31):
-    vxsat = 1
+    xsat = 1
     res_hi = -(2^31)
 d[63:32] = res_hi[31:0]
 
@@ -3166,7 +3175,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3211,10 +3220,10 @@ b = signed(X[rs2])
 res = a - b
 
 if res > 2^(XLEN-1) - 1:
-    vxsat = 1
+    xsat = 1
     res = 2^(XLEN-1) - 1
 else if res < -(2^(XLEN-1)):
-    vxsat = 1
+    xsat = 1
     res = -(2^(XLEN-1))
 
 X[rd] = res[XLEN-1:0]
@@ -3222,7 +3231,7 @@ X[rd] = res[XLEN-1:0]
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3275,10 +3284,10 @@ for i = 0 .. 7:
     b = signed(s2[(8*i+7):(8*i)])
     res = a - b
     if res > 2^7 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^7 - 1
     else if res < -(2^7):
-        vxsat = 1
+        xsat = 1
         res = -(2^7)
     d[(8*i+7):(8*i)] = res[7:0]
 
@@ -3289,7 +3298,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3342,10 +3351,10 @@ for i = 0 .. 3:
     b = signed(s2[(16*i+15):(16*i)])
     res = a - b
     if res > 2^15 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^15 - 1
     else if res < -(2^15):
-        vxsat = 1
+        xsat = 1
         res = -(2^15)
     d[(16*i+15):(16*i)] = res[15:0]
 
@@ -3356,7 +3365,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3408,10 +3417,10 @@ for i = 0 .. 1:
     b = signed(s2[(32*i+31):(32*i)])
     res = a - b
     if res > 2^31 - 1:
-        vxsat = 1
+        xsat = 1
         res = 2^31 - 1
     else if res < -(2^31):
-        vxsat = 1
+        xsat = 1
         res = -(2^31)
     d[(32*i+31):(32*i)] = res[31:0]
 
@@ -3422,7 +3431,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3468,7 +3477,7 @@ for i = 0 .. (XLEN/8 - 1):
     b = unsigned(s2[(8*i+7):(8*i)])
     res = a - b
     if res < 0:
-        vxsat = 1
+        xsat = 1
         res = 0
     d[(8*i+7):(8*i)] = res[7:0]
 
@@ -3477,7 +3486,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3523,7 +3532,7 @@ for i = 0 .. (XLEN/16 - 1):
     b = unsigned(s2[(16*i+15):(16*i)])
     res = a - b
     if res < 0:
-        vxsat = 1
+        xsat = 1
         res = 0
     d[(16*i+15):(16*i)] = res[15:0]
 
@@ -3532,7 +3541,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3578,7 +3587,7 @@ a_lo = unsigned(s1[31:0])
 b_lo = unsigned(s2[31:0])
 res_lo = a_lo - b_lo
 if res_lo < 0:
-    vxsat = 1
+    xsat = 1
     res_lo = 0
 d[31:0] = res_lo[31:0]
 
@@ -3587,7 +3596,7 @@ a_hi = unsigned(s1[63:32])
 b_hi = unsigned(s2[63:32])
 res_hi = a_hi - b_hi
 if res_hi < 0:
-    vxsat = 1
+    xsat = 1
     res_hi = 0
 d[63:32] = res_hi[31:0]
 
@@ -3596,7 +3605,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3638,7 +3647,7 @@ b = unsigned(X[rs2])
 res = a - b
 
 if res < 0:
-    vxsat = 1
+    xsat = 1
     res = 0
 
 X[rd] = res[XLEN-1:0]
@@ -3646,7 +3655,7 @@ X[rd] = res[XLEN-1:0]
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3699,7 +3708,7 @@ for i = 0 .. 7:
     b = unsigned(s2[(8*i+7):(8*i)])
     res = a - b
     if res < 0:
-        vxsat = 1
+        xsat = 1
         res = 0
     d[(8*i+7):(8*i)] = res[7:0]
 
@@ -3710,7 +3719,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3763,7 +3772,7 @@ for i = 0 .. 3:
     b = unsigned(s2[(16*i+15):(16*i)])
     res = a - b
     if res < 0:
-        vxsat = 1
+        xsat = 1
         res = 0
     d[(16*i+15):(16*i)] = res[15:0]
 
@@ -3774,7 +3783,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -3827,7 +3836,7 @@ for i = 0 .. 1:
     b = unsigned(s2[(32*i+31):(32*i)])
     res = a - b
     if res < 0
-        vxsat = 1
+        xsat = 1
         res = 0
     d[(32*i+31):(32*i)] = res[31:0]
 
@@ -3838,7 +3847,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 
 <<<
@@ -5569,19 +5578,19 @@ for i = 0 .. (XLEN/16 - 1):
     // Saturating shift-left-by-1 of a (signed 16-bit)
     t = 2 * signed(a)
     if t < -32768:
-        vxsat = 1
+        xsat = 1
         t = -32768
     else if t > 32767:
-        vxsat = 1
+        xsat = 1
         t = 32767
 
     // Saturating add of t and b (signed 16-bit)
     s = t + signed(b)
     if s < -32768:
-        vxsat = 1
+        xsat = 1
         r = 0x8000
     else if s > 32767:
-        vxsat = 1
+        xsat = 1
         r = 0x7FFF
     else
         r = to_bits(16, s)
@@ -5593,7 +5602,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element, either during the
+* `xsat` is set to 1 if saturation occurs in any element, either during the
   shift-left-by-1 step or during the subsequent add.
 
 <<<
@@ -5642,19 +5651,19 @@ for i = 0 .. 1:
     // Saturating shift-left-by-1
     t = 2 * signed(a)
     if t < -2^31:
-        vxsat = 1
+        xsat = 1
         t = -2^31
     else if t > 2^31-1:
-        vxsat = 1
+        xsat = 1
         t = 2^31-1
 
     // Saturating add
     s = t + signed(b)
     if s < -2^31:
-        vxsat = 1
+        xsat = 1
         r = 0x80000000
     else if s > 2^31-1:
-        vxsat = 1
+        xsat = 1
         r = 0x7FFFFFFF
     else
         r = to_bits(32, s)
@@ -5666,7 +5675,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== SSH1SADD (RV32)
@@ -5709,19 +5718,19 @@ s2 = X[rs2]
 // Saturating shift-left-by-1
 t = 2 * signed(s1)
 if t < -2^31:
-    vxsat = 1
+    xsat = 1
     t = -2^31
 else if t > 2^31-1:
-    vxsat = 1
+    xsat = 1
     t = 2^31-1
 
 // Saturating add
 s = t + signed(s2)
 if s < -2^31:
-    vxsat = 1
+    xsat = 1
     X[rd] = 0x80000000
 else if s > 2^31-1:
-    vxsat = 1
+    xsat = 1
     X[rd] = 0x7FFFFFFF
 else
     X[rd] = to_bits(32, s)
@@ -5729,7 +5738,7 @@ else
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSH1SADD.DH (RV32)
@@ -5769,7 +5778,7 @@ saturating add across register pairs. For each 16-bit element, the value from
 `rs1` is saturating-shifted left by 1 (clamped to [-2^15^, 2^15^-1]), then the
 corresponding element from `rs2` is added with signed saturation. It is
 equivalent to performing PSSH1SADD.H independently on both the even and odd
-registers of the source and destination pairs. Sets `vxsat` on saturation.
+registers of the source and destination pairs. Sets `xsat` on saturation.
 
 Operation::
 
@@ -5784,14 +5793,14 @@ for i = 0 .. 3:
     b = s2[(16*i+15):(16*i)]
     // Saturating shift left by 1
     ssh1_a : bits(16) =
-        if a <_s 0xC000 then { vxsat = 1; 0x8000 }
-        else if a >=_s 0x4000 then { vxsat = 1; 0x7FFF }
+        if a <_s 0xC000 then { xsat = 1; 0x8000 }
+        else if a >=_s 0x4000 then { xsat = 1; 0x7FFF }
         else a << 1
     // Saturating add
     xadd = to_bits(20, signed(ssh1_a) + signed(b))
     d[(16*i+15):(16*i)] =
-        if xadd <_s 0xF8000 then { vxsat = 1; 0x8000 }
-        else if xadd >_s 0x07FFF then { vxsat = 1; 0x7FFF }
+        if xadd <_s 0xF8000 then { xsat = 1; 0x8000 }
+        else if xadd >_s 0x07FFF then { xsat = 1; 0x7FFF }
         else xadd[15:0]
 
 if (rd_p != 0):
@@ -5801,7 +5810,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSH1SADD.DW (RV32)
@@ -5841,7 +5850,7 @@ add across register pairs. For each 32-bit element, the value from `rs1` is
 saturating-shifted left by 1 (clamped to [-2^31^, 2^31^-1]), then the
 corresponding element from `rs2` is added with signed saturation. It is
 equivalent to performing SSH1SADD independently on both the even and odd
-registers of the source and destination pairs. Sets `vxsat` on saturation.
+registers of the source and destination pairs. Sets `xsat` on saturation.
 
 Operation::
 
@@ -5856,14 +5865,14 @@ for i = 0 .. 1:
     b = s2[(32*i+31):(32*i)]
     // Saturating shift left by 1
     ssh1_a : bits(32) =
-        if a <_s 0xC0000000 then { vxsat = 1; 0x80000000 }
-        else if a >=_s 0x40000000 then { vxsat = 1; 0x7FFFFFFF }
+        if a <_s 0xC0000000 then { xsat = 1; 0x80000000 }
+        else if a >=_s 0x40000000 then { xsat = 1; 0x7FFFFFFF }
         else a << 1
     // Saturating add
     xadd = to_bits(36, signed(ssh1_a) + signed(b))
     d[(32*i+31):(32*i)] =
-        if xadd <_s 0xF80000000 then { vxsat = 1; 0x80000000 }
-        else if xadd >_s 0x07FFFFFFF then { vxsat = 1; 0x7FFFFFFF }
+        if xadd <_s 0xF80000000 then { xsat = 1; 0x80000000 }
+        else if xadd >_s 0x07FFFFFFF then { xsat = 1; 0x7FFFFFFF }
         else xadd[31:0]
 
 if (rd_p != 0):
@@ -5873,7 +5882,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 === Add-Subtract Cross
@@ -6263,7 +6272,7 @@ word, the even (lower) halfword is computed as a signed saturating subtraction
 of the even (lower) halfword of `rs1` and the odd (upper) halfword of `rs2`,
 while the odd (upper) halfword is computed as a signed saturating addition of
 the odd (upper) halfword of `rs1` and the even (lower) halfword of `rs2`.
-Results are clamped to the range [-2^15^, 2^15^-1]. Sets `vxsat` on saturation.
+Results are clamped to the range [-2^15^, 2^15^-1]. Sets `xsat` on saturation.
 This instruction is useful for complex number arithmetic.
 
 Operation::
@@ -6279,9 +6288,9 @@ for i = 0 .. (XLEN/32 - 1):
     b_odd = signed(s2[(32*i+31):(32*i+16)])
     res_even = a_even - b_odd
     if res_even > 2^15 - 1:
-        res_even = 2^15 - 1; vxsat = 1
+        res_even = 2^15 - 1; xsat = 1
     else if res_even < -(2^15):
-        res_even = -(2^15); vxsat = 1
+        res_even = -(2^15); xsat = 1
     d[(32*i+15):(32*i)] = res_even[15:0]
 
     // Odd halfword: saturating add
@@ -6289,9 +6298,9 @@ for i = 0 .. (XLEN/32 - 1):
     b_even = signed(s2[(32*i+15):(32*i)])
     res_odd = a_odd + b_even
     if res_odd > 2^15 - 1:
-        res_odd = 2^15 - 1; vxsat = 1
+        res_odd = 2^15 - 1; xsat = 1
     else if res_odd < -(2^15):
-        res_odd = -(2^15); vxsat = 1
+        res_odd = -(2^15); xsat = 1
     d[(32*i+31):(32*i+16)] = res_odd[15:0]
 
 X[rd] = d
@@ -6299,7 +6308,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSAS.WX (RV64)
@@ -6333,7 +6342,7 @@ add-subtract on packed 32-bit word pairs. The even (lower) word is computed as a
 signed saturating subtraction of the even (lower) word of `rs1` and the odd
 (upper) word of `rs2`, while the odd (upper) word is computed as a signed
 saturating addition of the odd (upper) word of `rs1` and the even (lower)
-word of `rs2`. Results are clamped to the range [-2^31^, 2^31^-1]. Sets `vxsat`
+word of `rs2`. Results are clamped to the range [-2^31^, 2^31^-1]. Sets `xsat`
 on saturation. This instruction is useful for complex number arithmetic.
 
 Operation::
@@ -6348,9 +6357,9 @@ a_even = signed(s1[31:0])
 b_odd = signed(s2[63:32])
 res_even = a_even - b_odd
 if res_even > 2^31 - 1:
-    res_even = 2^31 - 1; vxsat = 1
+    res_even = 2^31 - 1; xsat = 1
 else if res_even < -(2^31):
-    res_even = -(2^31); vxsat = 1
+    res_even = -(2^31); xsat = 1
 d[31:0] = res_even[31:0]
 
 // Odd word: saturating add
@@ -6358,9 +6367,9 @@ a_odd = signed(s1[63:32])
 b_even = signed(s2[31:0])
 res_odd = a_odd + b_even
 if res_odd > 2^31 - 1:
-    res_odd = 2^31 - 1; vxsat = 1
+    res_odd = 2^31 - 1; xsat = 1
 else if res_odd < -(2^31):
-    res_odd = -(2^31); vxsat = 1
+    res_odd = -(2^31); xsat = 1
 d[63:32] = res_odd[31:0]
 
 X[rd] = d
@@ -6368,7 +6377,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSAS.DHX (RV32)
@@ -6407,7 +6416,7 @@ register pairs. It is equivalent to two PSAS.HX operations: one on the even
 registers and one on the odd registers of each pair. All three operands (`rd_p`,
 `rs1_p`, `rs2_p`) are register pairs and must specify even register numbers.
 Results are saturated to the signed 16-bit range [-2^15^, 2^15^-1]. If saturation
-occurs, the overflow flag `vxsat` is set.
+occurs, the overflow flag `xsat` is set.
 
 Operation::
 
@@ -6423,9 +6432,9 @@ for i = 0 .. 1:
     b_odd = signed(s2[(32*i+31):(32*i+16)])
     res_even = a_even - b_odd
     if res_even > 2^15 - 1:
-        res_even = 2^15 - 1; vxsat = 1
+        res_even = 2^15 - 1; xsat = 1
     else if res_even < -(2^15):
-        res_even = -(2^15); vxsat = 1
+        res_even = -(2^15); xsat = 1
     d[(32*i+15):(32*i)] = res_even[15:0]
 
     // Odd halfword: saturating add
@@ -6433,9 +6442,9 @@ for i = 0 .. 1:
     b_even = signed(s2[(32*i+15):(32*i)])
     res_odd = a_odd + b_even
     if res_odd > 2^15 - 1:
-        res_odd = 2^15 - 1; vxsat = 1
+        res_odd = 2^15 - 1; xsat = 1
     else if res_odd < -(2^15):
-        res_odd = -(2^15); vxsat = 1
+        res_odd = -(2^15); xsat = 1
     d[(32*i+31):(32*i+16)] = res_odd[15:0]
 
 if (rd_p != 0):
@@ -6445,7 +6454,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSA.HX
@@ -6481,7 +6490,7 @@ word, the even (lower) halfword is computed as a signed saturating addition of
 the even (lower) halfword of `rs1` and the odd (upper) halfword of `rs2`,
 while the odd (upper) halfword is computed as a signed saturating subtraction
 of the odd (upper) halfword of `rs1` and the even (lower) halfword of `rs2`.
-Results are clamped to the range [-2^15^, 2^15^-1]. Sets `vxsat` on saturation.
+Results are clamped to the range [-2^15^, 2^15^-1]. Sets `xsat` on saturation.
 This instruction is useful for complex number arithmetic.
 
 Operation::
@@ -6497,9 +6506,9 @@ for i = 0 .. (XLEN/32 - 1):
     b_odd = signed(s2[(32*i+31):(32*i+16)])
     res_even = a_even + b_odd
     if res_even > 2^15 - 1:
-        res_even = 2^15 - 1; vxsat = 1
+        res_even = 2^15 - 1; xsat = 1
     else if res_even < -(2^15):
-        res_even = -(2^15); vxsat = 1
+        res_even = -(2^15); xsat = 1
     d[(32*i+15):(32*i)] = res_even[15:0]
 
     // Odd halfword: saturating subtract
@@ -6507,9 +6516,9 @@ for i = 0 .. (XLEN/32 - 1):
     b_even = signed(s2[(32*i+15):(32*i)])
     res_odd = a_odd - b_even
     if res_odd > 2^15 - 1:
-        res_odd = 2^15 - 1; vxsat = 1
+        res_odd = 2^15 - 1; xsat = 1
     else if res_odd < -(2^15):
-        res_odd = -(2^15); vxsat = 1
+        res_odd = -(2^15); xsat = 1
     d[(32*i+31):(32*i+16)] = res_odd[15:0]
 
 X[rd] = d
@@ -6517,7 +6526,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSA.WX (RV64)
@@ -6551,7 +6560,7 @@ subtract-add on packed 32-bit word pairs. The even (lower) word is computed as a
 signed saturating addition of the even (lower) word of `rs1` and the odd
 (upper) word of `rs2`, while the odd (upper) word is computed as a signed
 saturating subtraction of the odd (upper) word of `rs1` and the even (lower)
-word of `rs2`. Results are clamped to the range [-2^31^, 2^31^-1]. Sets `vxsat` on
+word of `rs2`. Results are clamped to the range [-2^31^, 2^31^-1]. Sets `xsat` on
 saturation. This instruction is useful for complex number arithmetic.
 
 Operation::
@@ -6566,9 +6575,9 @@ a_even = signed(s1[31:0])
 b_odd = signed(s2[63:32])
 res_even = a_even + b_odd
 if res_even > 2^31 - 1:
-    res_even = 2^31 - 1; vxsat = 1
+    res_even = 2^31 - 1; xsat = 1
 else if res_even < -(2^31):
-    res_even = -(2^31); vxsat = 1
+    res_even = -(2^31); xsat = 1
 d[31:0] = res_even[31:0]
 
 // Odd word: saturating subtract
@@ -6576,9 +6585,9 @@ a_odd = signed(s1[63:32])
 b_even = signed(s2[31:0])
 res_odd = a_odd - b_even
 if res_odd > 2^31 - 1:
-    res_odd = 2^31 - 1; vxsat = 1
+    res_odd = 2^31 - 1; xsat = 1
 else if res_odd < -(2^31):
-    res_odd = -(2^31); vxsat = 1
+    res_odd = -(2^31); xsat = 1
 d[63:32] = res_odd[31:0]
 
 X[rd] = d
@@ -6586,7 +6595,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSA.DHX (RV32)
@@ -6625,7 +6634,7 @@ register pairs. It is equivalent to two PSSA.HX operations: one on the even
 registers and one on the odd registers of each pair. All three operands (`rd_p`,
 `rs1_p`, `rs2_p`) are register pairs and must specify even register numbers.
 Results are saturated to the signed 16-bit range [-2^15^, 2^15^-1]. If saturation
-occurs, the overflow flag `vxsat` is set.
+occurs, the overflow flag `xsat` is set.
 
 Operation::
 
@@ -6641,9 +6650,9 @@ for i = 0 .. 1:
     b_odd = signed(s2[(32*i+31):(32*i+16)])
     res_even = a_even + b_odd
     if res_even > 2^15 - 1:
-        res_even = 2^15 - 1; vxsat = 1
+        res_even = 2^15 - 1; xsat = 1
     else if res_even < -(2^15):
-        res_even = -(2^15); vxsat = 1
+        res_even = -(2^15); xsat = 1
     d[(32*i+15):(32*i)] = res_even[15:0]
 
     // Odd halfword: saturating subtract
@@ -6651,9 +6660,9 @@ for i = 0 .. 1:
     b_even = signed(s2[(32*i+15):(32*i)])
     res_odd = a_odd - b_even
     if res_odd > 2^15 - 1:
-        res_odd = 2^15 - 1; vxsat = 1
+        res_odd = 2^15 - 1; xsat = 1
     else if res_odd < -(2^15):
-        res_odd = -(2^15); vxsat = 1
+        res_odd = -(2^15); xsat = 1
     d[(32*i+31):(32*i+16)] = res_odd[15:0]
 
 if (rd_p != 0):
@@ -6663,7 +6672,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PAAS.HX
@@ -7600,7 +7609,7 @@ Description::
 PSABS.B (Packed Saturating Absolute Value, Byte) computes the saturating
 absolute value of each packed signed 8-bit byte element in `rs1` and writes the
 results to `rd`. If an element is -128 (the most negative value), the result
-saturates to 127 and the overflow flag `vxsat` is set. For all other values,
+saturates to 127 and the overflow flag `xsat` is set. For all other values,
 the result is the standard absolute value.
 
 Operation::
@@ -7613,7 +7622,7 @@ for i = 0 .. (XLEN/8 - 1):
     val = signed(s1[(8*i+7):(8*i)])
     if val == -128:
         d[(8*i+7):(8*i)] = 0x7F
-        vxsat = 1
+        xsat = 1
     else if val < 0:
         d[(8*i+7):(8*i)] = to_bits(8, -val)
     else:
@@ -7624,7 +7633,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSABS.H
@@ -7656,7 +7665,7 @@ Description::
 PSABS.H (Packed Saturating Absolute Value, Halfword) computes the saturating
 absolute value of each packed signed 16-bit halfword element in `rs1` and writes
 the results to `rd`. If an element is -32768 (the most negative value), the
-result saturates to 32767 and the overflow flag `vxsat` is set. For all other
+result saturates to 32767 and the overflow flag `xsat` is set. For all other
 values, the result is the standard absolute value.
 
 Operation::
@@ -7669,7 +7678,7 @@ for i = 0 .. (XLEN/16 - 1):
     val = signed(s1[(16*i+15):(16*i)])
     if val == -32768:
         d[(16*i+15):(16*i)] = 0x7FFF
-        vxsat = 1
+        xsat = 1
     else if val < 0:
         d[(16*i+15):(16*i)] = to_bits(16, -val)
     else:
@@ -7680,7 +7689,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSABS.DB (RV32)
@@ -7716,7 +7725,7 @@ PSABS.DB (Packed Saturating Absolute Value, Double-wide Byte) computes the
 saturating absolute value of packed signed 8-bit byte elements across register
 pairs. It is equivalent to performing PSABS.B independently on both the even and
 odd registers of the source and destination pairs. If an element is -128 (the
-most negative value), the result saturates to 127 and the overflow flag `vxsat`
+most negative value), the result saturates to 127 and the overflow flag `xsat`
 is set.
 
 Operation::
@@ -7730,7 +7739,7 @@ for i = 0 .. 7:
     val = signed(s1[(8*i+7):(8*i)])
     if val == -128:
         d[(8*i+7):(8*i)] = 0x7F
-        vxsat = 1
+        xsat = 1
     else if val < 0:
         d[(8*i+7):(8*i)] = to_bits(8, -val)
     else:
@@ -7743,7 +7752,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSABS.DH (RV32)
@@ -7780,7 +7789,7 @@ saturating absolute value of packed signed 16-bit halfword elements across
 register pairs. It is equivalent to performing PSABS.H independently on both the
 even and odd registers of the source and destination pairs. If an element is
 -32768 (the most negative value), the result saturates to 32767 and the overflow
-flag `vxsat` is set.
+flag `xsat` is set.
 
 Operation::
 
@@ -7793,7 +7802,7 @@ for i = 0 .. 3:
     val = signed(s1[(16*i+15):(16*i)])
     if val == -32768:
         d[(16*i+15):(16*i)] = 0x7FFF
-        vxsat = 1
+        xsat = 1
     else if val < 0:
         d[(16*i+15):(16*i)] = to_bits(16, -val)
     else:
@@ -7806,7 +7815,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 === Reduction Sum
@@ -10964,7 +10973,7 @@ Description::
 PSATI.H saturates each packed 16-bit halfword element of `rs1` to the signed
 range [-(2^width-1^), 2^width-1^-1], where `width` is specified by `uimm4`+1.
 If an element exceeds the range, the result is clamped to the nearest bound and
-the `vxsat` overflow flag is set. Elements already within range are passed
+the `xsat` overflow flag is set. Elements already within range are passed
 through unchanged.
 
 Operation::
@@ -10980,10 +10989,10 @@ for i = 0 .. (XLEN/16 - 1):
     e = signed(s1[(16*i+15):(16*i)])
     if e < signed(minval_h):
         d[(16*i+15):(16*i)] = minval_h
-        vxsat = 1
+        xsat = 1
     else if e > signed(maxval_h):
         d[(16*i+15):(16*i)] = maxval_h
-        vxsat = 1
+        xsat = 1
     else:
         d[(16*i+15):(16*i)] = s1[(16*i+15):(16*i)]
 
@@ -10992,7 +11001,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSATI.W (RV64)
@@ -11026,7 +11035,7 @@ Description::
 PSATI.W saturates each packed 32-bit word element of `rs1` to the signed range
 [-(2^width-1^), 2^width-1^-1], where `width` is specified by `uimm5`+1. If an
 element exceeds the range, the result is clamped to the nearest bound and the
-`vxsat` overflow flag is set. Elements already within range are passed through
+`xsat` overflow flag is set. Elements already within range are passed through
 unchanged.
 
 Operation::
@@ -11042,10 +11051,10 @@ for i = 0 .. (XLEN/32 - 1):
     e = signed(s1[(32*i+31):(32*i)])
     if e < signed(minval_w):
         d[(32*i+31):(32*i)] = minval_w
-        vxsat = 1
+        xsat = 1
     else if e > signed(maxval_w):
         d[(32*i+31):(32*i)] = maxval_w
-        vxsat = 1
+        xsat = 1
     else:
         d[(32*i+31):(32*i)] = s1[(32*i+31):(32*i)]
 
@@ -11054,7 +11063,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== SATI
@@ -11106,7 +11115,7 @@ Description::
 The SATI instruction saturates `rs1` to the signed range
 [-(2^width-1^), 2^width-1^-1] where `width` is specified by `uimm5`+1(RV32) or
 `uimm6`+1(RV64). If the value exceeds the range, the result is clamped to the
-nearest bound and the `vxsat` overflow flag is set. Values within the range are
+nearest bound and the `xsat` overflow flag is set. Values within the range are
 passed through unchanged.
 
 Operation::
@@ -11122,10 +11131,10 @@ minval = 0xFFFF_FFFF << n
 maxval = ~minval
 
 if (s1 <_s minval):
-    vxsat = 1
+    xsat = 1
     X[rd] = minval
 else if (s1 >_s maxval):
-    vxsat = 1
+    xsat = 1
     X[rd] = maxval
 else:
     X[rd] = s1
@@ -11142,10 +11151,10 @@ minval = 0xFFFF_FFFF_FFFF_FFFF << n
 maxval = ~minval
 
 if (s1 <_s minval):
-    vxsat = 1
+    xsat = 1
     X[rd] = minval
 else if (s1 >_s maxval):
-    vxsat = 1
+    xsat = 1
     X[rd] = maxval
 else:
     X[rd] = s1
@@ -11153,7 +11162,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs.
+* `xsat` is set to 1 if saturation occurs.
 
 <<<
 ==== PSATI.DH (RV32)
@@ -11191,7 +11200,7 @@ PSATI.DH performs packed 16-bit halfword signed saturation on double-wide
 even registers and one on the odd registers of each pair. Both operands (`rd_p`,
 `rs1_p`) are register pairs and must specify even register numbers. Each halfword
 element is saturated to the signed range [-(2^width-1^), 2^width-1^-1], where
-`width` is specified by `uimm4`+1. When clamping occurs, the `vxsat` overflow
+`width` is specified by `uimm4`+1. When clamping occurs, the `xsat` overflow
 flag is set.
 
 Operation::
@@ -11208,10 +11217,10 @@ for i = 0 .. 3:
     e = signed(s1[(16*i+15):(16*i)])
     if e < signed(minval_h):
         d[(16*i+15):(16*i)] = minval_h
-        vxsat = 1
+        xsat = 1
     else if e > signed(maxval_h):
         d[(16*i+15):(16*i)] = maxval_h
-        vxsat = 1
+        xsat = 1
     else:
         d[(16*i+15):(16*i)] = s1[(16*i+15):(16*i)]
 
@@ -11222,7 +11231,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSATI.DW (RV32)
@@ -11259,7 +11268,7 @@ PSATI.DW performs signed saturation on each 32-bit element across a double-wide
 (register-pair) source. It is equivalent to two SATI operations: one on the even
 registers and one on the odd registers of each pair. Each element is clamped to
 the range [-2^width-1^, 2^width-1^-1] where `width` is specified by `uimm5`+1.
-If saturation occurs, `vxsat` is set. The destination (`rd_p`) and source
+If saturation occurs, `xsat` is set. The destination (`rd_p`) and source
 (`rs1_p`) are register pairs and must specify even register numbers.
 
 Operation::
@@ -11276,9 +11285,9 @@ maxval = (1 << n) - 1                  // 2^n - 1
 for i = 0 .. 1:
     e = signed(s1[(32*i+31):(32*i)])
     if (e <_s minval):
-        d[(32*i+31):(32*i)] = minval; vxsat = 1
+        d[(32*i+31):(32*i)] = minval; xsat = 1
     else if (e >_s maxval):
-        d[(32*i+31):(32*i)] = maxval; vxsat = 1
+        d[(32*i+31):(32*i)] = maxval; xsat = 1
     else:
         d[(32*i+31):(32*i)] = s1[(32*i+31):(32*i)]
 
@@ -11289,7 +11298,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PUSATI.H
@@ -11323,7 +11332,7 @@ Description::
 PUSATI.H performs unsigned saturation on each packed 16-bit halfword element of
 `rs1` to the range [0, 2^width^-1], where `width` is specified by `uimm4`.
 Negative values are clamped to zero and values exceeding the maximum are clamped
-to 2^width^-1. When clamping occurs, the `vxsat` overflow flag is set.
+to 2^width^-1. When clamping occurs, the `xsat` overflow flag is set.
 Elements already within range are passed through unchanged.
 
 Operation::
@@ -11338,10 +11347,10 @@ for i = 0 .. (XLEN/16 - 1):
     e = signed(s1[(16*i+15):(16*i)])
     if e < 0:
         d[(16*i+15):(16*i)] = 0x0000
-        vxsat = 1
+        xsat = 1
     else if e > signed(maxval_h):
         d[(16*i+15):(16*i)] = maxval_h
-        vxsat = 1
+        xsat = 1
     else:
         d[(16*i+15):(16*i)] = s1[(16*i+15):(16*i)]
 
@@ -11350,7 +11359,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PUSATI.W (RV64)
@@ -11384,7 +11393,7 @@ Description::
 PUSATI.W performs unsigned saturation on each packed 32-bit word element of `rs1`
 to the range [0, 2^width^-1], where `width` is specified by `uimm5`.
 Negative values are clamped to zero and values exceeding the maximum are clamped
-to 2^width^-1. When clamping occurs, the `vxsat` overflow flag is set. Elements
+to 2^width^-1. When clamping occurs, the `xsat` overflow flag is set. Elements
 already within range are passed through unchanged.
 
 Operation::
@@ -11399,10 +11408,10 @@ for i = 0 .. (XLEN/32 - 1):
     e = signed(s1[(32*i+31):(32*i)])
     if e < 0:
         d[(32*i+31):(32*i)] = 0x00000000
-        vxsat = 1
+        xsat = 1
     else if e > signed(maxval_w):
         d[(32*i+31):(32*i)] = maxval_w
-        vxsat = 1
+        xsat = 1
     else:
         d[(32*i+31):(32*i)] = s1[(32*i+31):(32*i)]
 
@@ -11411,7 +11420,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== USATI
@@ -11464,7 +11473,7 @@ Description::
 The USATI instruction saturates `rs1` to the unsigned range [0, 2^width^-1]
 where `width` is specified by `uimm5`(RV32) or `uimm6`(RV64). Negative values
 are clamped to zero and values exceeding the maximum are clamped to 2^width^-1.
-When clamping occurs, the `vxsat` overflow flag is set. Values already within
+When clamping occurs, the `xsat` overflow flag is set. Values already within
 range are passed through unchanged.
 
 Operation::
@@ -11479,10 +11488,10 @@ n  = uimm5[4:0]
 maxval = ~(0xFFFF_FFFF << n)
 
 if (s1 <_s 0):
-    vxsat = 1
+    xsat = 1
     X[rd] = 0
 else if (s1 >_s maxval):
-    vxsat = 1
+    xsat = 1
     X[rd] = maxval
 else:
     X[rd] = s1
@@ -11498,10 +11507,10 @@ n  = uimm6[5:0]
 maxval = ~(0xFFFF_FFFF_FFFF_FFFF << n)
 
 if (s1 <_s 0):
-    vxsat = 1
+    xsat = 1
     X[rd] = 0
 else if (s1 >_s maxval):
-    vxsat = 1
+    xsat = 1
     X[rd] = maxval
 else:
     X[rd] = s1
@@ -11509,7 +11518,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs.
+* `xsat` is set to 1 if saturation occurs.
 
 
 <<<
@@ -11547,7 +11556,7 @@ PUSATI.DH performs unsigned saturation on each packed 16-bit element across a
 double-wide (register-pair) source. It is equivalent to two PUSATI.H operations:
 one on the even registers and one on the odd registers of each pair. Each
 element is clamped to the range [0, 2^width^-1] where `width` is specified by
-`uimm4`. If saturation occurs, `vxsat` is set. The destination (`rd_p`)
+`uimm4`. If saturation occurs, `xsat` is set. The destination (`rd_p`)
 and source (`rs1_p`) are register pairs and must specify even register numbers.
 
 Operation::
@@ -11563,9 +11572,9 @@ maxval = (1 << n) - 1                  // 2^n - 1
 for i = 0 .. 3:
     h = s1[(16*i+15):(16*i)]
     if (h <_s 0):
-        d[(16*i+15):(16*i)] = 0; vxsat = 1
+        d[(16*i+15):(16*i)] = 0; xsat = 1
     else if (h >_s maxval):
-        d[(16*i+15):(16*i)] = maxval; vxsat = 1
+        d[(16*i+15):(16*i)] = maxval; xsat = 1
     else:
         d[(16*i+15):(16*i)] = h
 
@@ -11576,7 +11585,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PUSATI.DW (RV32)
@@ -11613,7 +11622,7 @@ PUSATI.DW performs unsigned saturation on each 32-bit element across a
 double-wide (register-pair) source. It is equivalent to two USATI operations:
 one on the even registers and one on the odd registers of each pair. Each
 element is clamped to the range [0, 2^width^-1] where `n` is specified by
-`uimm5`. If saturation occurs, `vxsat` is set. The destination (`rd_p`)
+`uimm5`. If saturation occurs, `xsat` is set. The destination (`rd_p`)
 and source (`rs1_p`) are register pairs and must specify even register numbers.
 
 Operation::
@@ -11629,9 +11638,9 @@ maxval = (1 << n) - 1                  // 2^n - 1
 for i = 0 .. 1:
     e = signed(s1[(32*i+31):(32*i)])
     if (e <_s 0):
-        d[(32*i+31):(32*i)] = 0; vxsat = 1
+        d[(32*i+31):(32*i)] = 0; xsat = 1
     else if (e >_s maxval):
-        d[(32*i+31):(32*i)] = maxval; vxsat = 1
+        d[(32*i+31):(32*i)] = maxval; xsat = 1
     else:
         d[(32*i+31):(32*i)] = s1[(32*i+31):(32*i)]
 
@@ -11642,7 +11651,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 === Shift Operations
@@ -13673,10 +13682,10 @@ for i = 0 .. (XLEN/16 - 1):
             shx = xh << shamt[3:0]
 
         if shx <_s 0xFFFF8000:
-            vxsat = 1
+            xsat = 1
             r = 0x8000
         else if shx >_s 0x00007FFF:
-            vxsat = 1
+            xsat = 1
             r = 0x7FFF
         else
             r = shx[15:0]
@@ -13688,7 +13697,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHA.WS (RV64)
@@ -13746,10 +13755,10 @@ for i = 0 .. (XLEN/32 - 1):
             shx = xw << shamt[4:0]
 
         if shx <_s 0xFFFFFFFF80000000:
-            vxsat = 1
+            xsat = 1
             r = 0x80000000
         else if shx >_s 0x000000007FFFFFFF:
-            vxsat = 1
+            xsat = 1
             r = 0x7FFFFFFF
         else
             r = shx[31:0]
@@ -13810,10 +13819,10 @@ else:
                          : (xs1 << shamt[4:0])
 
     if shx <_s 0xFFFFFFFF80000000:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0x80000000
     else if shx >_s 0x000000007FFFFFFF:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0x7FFFFFFF
     else
         X[rd] = shx[31:0]
@@ -13821,7 +13830,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHA.DHS (RV32)
@@ -13858,7 +13867,7 @@ PSSHA.DHS (Packed Saturating Shift Halfword Arithmetic, Double-wide, Scalar)
 performs a signed shift on each packed 16-bit element across a double-wide
 (register-pair) source using a scalar shift amount from `rs2`. When the shift
 amount is positive, elements are shifted left with signed saturation to the
-range [-2^15^, 2^15^-1]; on saturation the `vxsat` flag is set. When negative,
+range [-2^15^, 2^15^-1]; on saturation the `xsat` flag is set. When negative,
 elements are arithmetically shifted right. It is equivalent to two PSSHA.HS
 operations: one on the even registers and one on the odd registers of each
 pair. The destination (`rd_p`) and first source (`rs1_p`) are register pairs
@@ -13882,9 +13891,9 @@ for i = 0 .. 3:
         // Left shift with saturation
         result = a << sshamt
         if result < -2^15:
-             d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+             d[(16*i+15):(16*i)] = 0x8000; xsat = 1
         else if result > 2^15 - 1:
-            d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+            d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
         else:
             d[(16*i+15):(16*i)] = result[15:0]
 
@@ -13895,7 +13904,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHA.DWS (RV32)
@@ -13932,7 +13941,7 @@ PSSHA.DWS (Packed Saturating Shift Word Arithmetic, Double-wide, Scalar)
 performs a signed shift on each 32-bit word element across a double-wide
 (register-pair) source using a scalar shift amount from `rs2`. When the shift
 amount is positive, elements are shifted left with signed saturation to the
-range [-2^31^, 2^31^-1]; on saturation the `vxsat` flag is set. When negative,
+range [-2^31^, 2^31^-1]; on saturation the `xsat` flag is set. When negative,
 elements are arithmetically shifted right. It is equivalent to two SSHA
 operations: one on the even registers and one on the odd registers of each
 pair. The destination (`rd_p`) and first source (`rs1_p`) are register pairs
@@ -13956,9 +13965,9 @@ for i = 0 .. 1:
         // Left shift with saturation
         result = a << sshamt
         if result < -2^31:
-            d[(32*i+31):(32*i)] = 0x80000000; vxsat = 1
+            d[(32*i+31):(32*i)] = 0x80000000; xsat = 1
         else if result > 2^31 - 1:
-            d[(32*i+31):(32*i)] = 0x7FFFFFFF; vxsat = 1
+            d[(32*i+31):(32*i)] = 0x7FFFFFFF; xsat = 1
         else:
             d[(32*i+31):(32*i)] = result[31:0]
 
@@ -13969,7 +13978,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHAR.HS
@@ -14026,10 +14035,10 @@ for i = 0 .. (XLEN/16 - 1):
                              : (sign_extend(32, h) << shamt[3:0])
 
         if shx <_s 0xFFFF8000:
-            vxsat = 1
+            xsat = 1
             r = 0x8000
         else if shx >_s 0x00007FFF:
-            vxsat = 1
+            xsat = 1
             r = 0x7FFF
         else
             r = shx[15:0]
@@ -14041,7 +14050,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHAR.WS (RV64)
@@ -14096,10 +14105,10 @@ for i = 0 .. (XLEN/32 - 1):
                              : (sign_extend(64, w) << shamt[4:0])
 
         if shx <_s 0xFFFFFFFF80000000:
-            vxsat = 1
+            xsat = 1
             r = 0x80000000
         else if shx >_s 0x000000007FFFFFFF:
-            vxsat = 1
+            xsat = 1
             r = 0x7FFFFFFF
         else
             r = shx[31:0]
@@ -14162,10 +14171,10 @@ else:
                          : (sign_extend(64, s1) << shamt[4:0])
 
     if shx <_s 0xFFFFFFFF80000000:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0x80000000
     else if shx >_s 0x000000007FFFFFFF:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0x7FFFFFFF
     else
         X[rd] = shx[31:0]
@@ -14173,7 +14182,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs.
+* `xsat` is set to 1 if saturation occurs.
 
 <<<
 ==== PSSHAR.DHS (RV32)
@@ -14210,7 +14219,7 @@ PSSHAR.DHS (Packed Saturating Shift Halfword Arithmetic Rounding, Double-wide,
 Scalar) performs a signed shift on each packed 16-bit element across a
 double-wide (register-pair) source using a scalar shift amount from `rs2`.
 When the shift amount is positive, elements are shifted left with signed
-saturation to the range [-2^15^, 2^15^-1]; on saturation the `vxsat` flag is
+saturation to the range [-2^15^, 2^15^-1]; on saturation the `xsat` flag is
 set. When negative, elements are arithmetically shifted right with rounding
 (the shifted-out bit below the LSB is added). It is equivalent to two
 PSSHAR.HS operations: one on the even registers and one on the odd registers
@@ -14237,9 +14246,9 @@ for i = 0 .. 3:
         // Left shift with saturation
         result = a << sshamt
         if result < -2^15:
-            d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+            d[(16*i+15):(16*i)] = 0x8000; xsat = 1
         else if result > 2^15 - 1:
-            d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+            d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
         else:
             d[(16*i+15):(16*i)] = result[15:0]
 
@@ -14250,7 +14259,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHAR.DWS (RV32)
@@ -14287,7 +14296,7 @@ PSSHAR.DWS (Packed Saturating Shift Word Arithmetic Rounding, Double-wide,
 Scalar) performs a signed shift on each 32-bit word element across a
 double-wide (register-pair) source using a scalar shift amount from `rs2`.
 When the shift amount is positive, elements are shifted left with signed
-saturation to the range [-2^31^, 2^31^-1]; on saturation the `vxsat` flag is
+saturation to the range [-2^31^, 2^31^-1]; on saturation the `xsat` flag is
 set. When negative, elements are arithmetically shifted right with rounding
 (the shifted-out bit below the LSB is added). It is equivalent to two SSHAR
 operations: one on the even registers and one on the odd registers of each
@@ -14314,9 +14323,9 @@ for i = 0 .. 1:
         // Left shift with saturation
         result = a << sshamt
         if result < -2^31:
-            d[(32*i+31):(32*i)] = 0x80000000; vxsat = 1
+            d[(32*i+31):(32*i)] = 0x80000000; xsat = 1
         else if result > 2^31 - 1:
-            d[(32*i+31):(32*i)] = 0x7FFFFFFF; vxsat = 1
+            d[(32*i+31):(32*i)] = 0x7FFFFFFF; xsat = 1
         else:
             d[(32*i+31):(32*i)] = result[31:0]
 
@@ -14327,7 +14336,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHL.HS
@@ -14387,7 +14396,7 @@ for i = 0 .. (XLEN/16 - 1):
             shx = xh << shamt[3:0]
 
         if shx >_u 0x0000FFFF:
-            vxsat = 1
+            xsat = 1
             r = 0xFFFF
         else
             r = shx[15:0]
@@ -14399,7 +14408,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHL.WS (RV64)
@@ -14457,7 +14466,7 @@ for i = 0 .. (XLEN/32 - 1):
             shx = xw << shamt[4:0]
 
         if shx >_u 0xFFFFFFFF:
-            vxsat = 1
+            xsat = 1
             r = 0xFFFFFFFF
         else
             r = shx[31:0]
@@ -14518,7 +14527,7 @@ else:
                          : (xs1 << shamt[4:0])
 
     if shx >_u 0x00000000FFFFFFFF:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0xFFFFFFFF
     else
         X[rd] = shx[31:0]
@@ -14526,7 +14535,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHL.DHS (RV32)
@@ -14562,7 +14571,7 @@ PSSHL.DHS (Packed Saturating Shift Halfword Logical, Double-wide, Scalar)
 performs an unsigned shift on each packed 16-bit element across a double-wide
 (register-pair) source using a scalar shift amount from `rs2`. When the shift
 amount is positive, elements are shifted left with unsigned saturation to the
-range [0, 2^16^-1]; on saturation the `vxsat` flag is set. When negative,
+range [0, 2^16^-1]; on saturation the `xsat` flag is set. When negative,
 elements are logically shifted right. It is equivalent to two PSSHL.HS
 operations: one on the even registers and one on the odd registers of each
 pair. The destination (`rd_p`) and first source (`rs1_p`) are register pairs
@@ -14586,7 +14595,7 @@ for i = 0 .. 3:
         // Left shift with saturation
         result = a << sshamt
         if result > 2^16 - 1:
-            d[(16*i+15):(16*i)] = 0xFFFF; vxsat = 1
+            d[(16*i+15):(16*i)] = 0xFFFF; xsat = 1
         else:
             d[(16*i+15):(16*i)] = result[15:0]
 
@@ -14597,7 +14606,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHL.DWS (RV32)
@@ -14633,7 +14642,7 @@ PSSHL.DWS (Packed Saturating Shift Word Logical, Double-wide, Scalar)
 performs a signed shift on each 32-bit word element across a double-wide
 (register-pair) source using a scalar shift amount from `rs2`. When the shift
 amount is positive, elements are shifted left with unsigned saturation to the
-range [0, 2^32^-1]; on saturation the `vxsat` flag is set. When negative,
+range [0, 2^32^-1]; on saturation the `xsat` flag is set. When negative,
 elements are logically shifted right. It is equivalent to two SSHL
 operations: one on the even registers and one on the odd registers of each
 pair. The destination (`rd_p`) and first source (`rs1_p`) are register pairs
@@ -14657,7 +14666,7 @@ for i = 0 .. 1:
         // Left shift with saturation
         result = a << sshamt
         if result > 2^32 - 1:
-            d[(32*i+31):(32*i)] = 0xFFFFFFFF; vxsat = 1
+            d[(32*i+31):(32*i)] = 0xFFFFFFFF; xsat = 1
         else:
             d[(32*i+31):(32*i)] = result[31:0]
 
@@ -14668,7 +14677,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHLR.HS
@@ -14724,7 +14733,7 @@ for i = 0 .. (XLEN/16 - 1):
                              : (zero_extend(32, h) << shamt[3:0])
 
         if shx >_u 0x0000FFFF:
-            vxsat = 1
+            xsat = 1
             r = 0xFFFF
         else
             r = shx[15:0]
@@ -14736,7 +14745,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHLR.WS (RV64)
@@ -14790,7 +14799,7 @@ for i = 0 .. (XLEN/32 - 1):
                              : (zero_extend(64, w) << shamt[4:0])
 
         if shx >_u 0xFFFFFFFF:
-            vxsat = 1
+            xsat = 1
             r = 0xFFFFFFFF
         else
             r = shx[31:0]
@@ -14835,7 +14844,7 @@ PSSHLR.DHS (Packed Saturating Shift Halfword Logical Rounding, Double-wide,
 Scalar) performs a signed shift on each packed 16-bit element across a
 double-wide (register-pair) source using a scalar shift amount from `rs2`.
 When the shift amount is positive, elements are shifted left with unsigned
-saturation to the range [0, 2^16^-1]; on saturation the `vxsat` flag is
+saturation to the range [0, 2^16^-1]; on saturation the `xsat` flag is
 set. When negative, elements are logically shifted right with rounding
 (the shifted-out bit below the LSB is added). It is equivalent to two
 PSSHLR.HS operations: one on the even registers and one on the odd registers
@@ -14862,7 +14871,7 @@ for i = 0 .. 3:
         // Left shift with saturation
         result = a << sshamt
         if result > 2^16 - 1:
-            d[(16*i+15):(16*i)] = 0xFFFF; vxsat = 1
+            d[(16*i+15):(16*i)] = 0xFFFF; xsat = 1
         else:
             d[(16*i+15):(16*i)] = result[15:0]
 
@@ -14873,7 +14882,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSHLR.DWS (RV32)
@@ -14909,7 +14918,7 @@ PSSHLR.DWS (Packed Saturating Shift Word Logical Rounding, Double-wide,
 Scalar) performs a signed shift on each 32-bit word element across a
 double-wide (register-pair) source using a scalar shift amount from `rs2`.
 When the shift amount is positive, elements are shifted left with unsigned
-saturation to the range [0, 2^32^-1]; on saturation the `vxsat` flag is
+saturation to the range [0, 2^32^-1]; on saturation the `xsat` flag is
 set. When negative, elements are logically shifted right with rounding
 (the shifted-out bit below the LSB is added). It is equivalent to two SSHLR
 operations: one on the even registers and one on the odd registers of each
@@ -14936,7 +14945,7 @@ for i = 0 .. 1:
         // Left shift with saturation
         result = a << sshamt
         if result > 2^32 - 1:
-            d[(32*i+31):(32*i)] = 0xFFFFFFFF; vxsat = 1
+            d[(32*i+31):(32*i)] = 0xFFFFFFFF; xsat = 1
         else:
             d[(32*i+31):(32*i)] = result[31:0]
 
@@ -14947,7 +14956,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSLAI.H
@@ -14983,7 +14992,7 @@ Description::
 PSSLAI.H (Packed Saturating Shift Left Arithmetic Immediate, Halfword) shifts
 each packed signed 16-bit element of `rs1` left by a 4-bit unsigned immediate.
 If the shifted result overflows the signed 16-bit range [-2^15^, 2^15^-1], the
-result is saturated to the nearest boundary and the `vxsat` flag is set. The
+result is saturated to the nearest boundary and the `xsat` flag is set. The
 packed halfword results are written to `rd`.
 
 Operation::
@@ -14997,9 +15006,9 @@ for i = 0 .. (XLEN/16 - 1):
     a = signed(s1[(16*i+15):(16*i)])
     result = a << shamt
     if result < -2^15:
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if result > 2^15 - 1:
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = result[15:0]
 
@@ -15008,7 +15017,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSLAI.W (RV64)
@@ -15044,7 +15053,7 @@ Description::
 PSSLAI.W (Packed Saturating Shift Left Arithmetic Immediate, Word) shifts each
 packed signed 32-bit element of `rs1` left by a 5-bit unsigned immediate. If
 the shifted result overflows the signed 32-bit range [-2^31^, 2^31^-1], the
-result is saturated to the nearest boundary and the `vxsat` flag is set. The
+result is saturated to the nearest boundary and the `xsat` flag is set. The
 packed word results are written to `rd`.
 
 Operation::
@@ -15058,9 +15067,9 @@ for i = 0 .. (XLEN/32 - 1):
     a = signed(s1[(32*i+31):(32*i)])
     result = a << shamt
     if result < -2^31:
-        d[(32*i+31):(32*i)] = 0x80000000; vxsat = 1
+        d[(32*i+31):(32*i)] = 0x80000000; xsat = 1
     else if result > 2^31 - 1:
-        d[(32*i+31):(32*i)] = 0x7FFFFFFF; vxsat = 1
+        d[(32*i+31):(32*i)] = 0x7FFFFFFF; xsat = 1
     else:
         d[(32*i+31):(32*i)] = result[31:0]
 
@@ -15069,7 +15078,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== SSLAI (RV32)
@@ -15105,7 +15114,7 @@ Description::
 SSLAI shifts the signed XLEN-wide value in `rs1` left by the immediate
 shift amount and writes the result to `rd` with signed saturation. If the
 shifted result overflows the signed XLEN-wide range, the result is clamped
-to the nearest boundary and the `vxsat` overflow flag is set.
+to the nearest boundary and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -15117,9 +15126,9 @@ shamt = uimm5[4:0]
 result = a << shamt
 
 if result < -(2^(XLEN-1)):
-    d = to_bits(XLEN, -(2^(XLEN-1))); vxsat = 1
+    d = to_bits(XLEN, -(2^(XLEN-1))); xsat = 1
 else if result > 2^(XLEN-1) - 1:
-    d = to_bits(XLEN, 2^(XLEN-1) - 1); vxsat = 1
+    d = to_bits(XLEN, 2^(XLEN-1) - 1); xsat = 1
 else:
     d = to_bits(XLEN, result)
 
@@ -15128,7 +15137,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSLAI.DH (RV32)
@@ -15168,7 +15177,7 @@ on double-wide (register-pair) operands. It is equivalent to two PSSLAI.H
 operations: one on the even registers and one on the odd registers of each pair.
 Both operands (`rd_p`, `rs1_p`) are register pairs and must specify even register
 numbers. If any result overflows the signed 16-bit range, it is saturated and the
-`vxsat` flag is set.
+`xsat` flag is set.
 
 Operation::
 
@@ -15182,9 +15191,9 @@ for i = 0 .. 3:
     a = sign_extend(32, s1[(16*i+15):(16*i)])
     shx = a << imm
     if shx < -2^15:
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if shx > 2^15 - 1:
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = shx[15:0]
 
@@ -15195,7 +15204,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PSSLAI.DW (RV32)
@@ -15235,7 +15244,7 @@ on double-wide (register-pair) operands. It is equivalent to two SSLAI
 operations: one on the even registers and one on the odd registers of each pair.
 Both operands (`rd_p`, `rs1_p`) are register pairs and must specify even register
 numbers. If any result overflows the signed 32-bit range, it is saturated and the
-`vxsat` flag is set.
+`xsat` flag is set.
 
 Operation::
 
@@ -15249,9 +15258,9 @@ for i = 0 .. 1:
     a = sign_extend(64, s1[(32*i+31):(32*i)])
     shx = a << imm
     if shx < -2^31:
-        d[(32*i+31):(32*i)] = 0x80000000; vxsat = 1
+        d[(32*i+31):(32*i)] = 0x80000000; xsat = 1
     else if shx > 2^31 - 1:
-        d[(32*i+31):(32*i)] = 0x7FFFFFFF; vxsat = 1
+        d[(32*i+31):(32*i)] = 0x7FFFFFFF; xsat = 1
     else:
         d[(32*i+31):(32*i)] = shx[31:0]
 
@@ -15262,7 +15271,7 @@ if (rd_p != 0):
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== SSHLR (RV32)
@@ -15315,7 +15324,7 @@ else:
                          : (zero_extend(64, s1) << shamt[4:0])
 
     if shx >_u 0x00000000FFFFFFFF:
-        vxsat = 1
+        xsat = 1
         X[rd] = 0xFFFFFFFF
     else
         X[rd] = shx[31:0]
@@ -15323,7 +15332,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs.
+* `xsat` is set to 1 if saturation occurs.
 
 <<<
 ==== SHAR (RV64)
@@ -20486,7 +20495,7 @@ PNCLIPI.B performs a per-lane arithmetic right shift of four 16-bit lanes from a
 64-bit register-pair source using an immediate shift amount. Each shifted value
 is then clipped to the signed 8-bit range [-128, 127] and packed into `rd`.
 
-When clipping occurs for any lane, the `vxsat` sticky flag is set to 1.
+When clipping occurs for any lane, the `xsat` sticky flag is set to 1.
 
 Operation::
 
@@ -20500,10 +20509,10 @@ for i = 0 .. 3:
     shx = shift_bits_right_arith(h, shamt)  // 16-bit arithmetic result
 
     if (shx <_s 0xFF80):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x80
     else if (shx >_s 0x007F):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x7F
     else:
         d[(8*i+7):(8*i)] = shx[7:0]
@@ -20515,7 +20524,7 @@ Notes::
 
 * The source is taken from the register pair `{X[2*rs1_p+1], X[2*rs1_p]}`; if
   `rs1_p=0`, the source is treated as zero.
-* `vxsat` is set if any lane saturates; it is not cleared by this instruction.
+* `xsat` is set if any lane saturates; it is not cleared by this instruction.
 
 <<<
 ==== PNCLIPI.H (RV32)
@@ -20552,7 +20561,7 @@ to 16-bit halfword elements with an immediate shift amount. The 64-bit source
 is read from the register pair designated by `rs1_p`. Each 32-bit element is
 arithmetically right-shifted by the 5-bit immediate, then clamped to the signed
 16-bit range [-32768, 32767]. Two halfword results are packed into `rd`. If any
-element saturates, `vxsat` is set.
+element saturates, `xsat` is set.
 
 Operation::
 
@@ -20566,9 +20575,9 @@ for i = 0 .. 1:
     s1_w = s1[(32*i+31):(32*i)]
     shx  = shift_bits_right_arith(s1_w, shamt)  // 32-bit arithmetic result
     if (shx <_s 0xFFFF8000):
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if (shx >_s 0x00007FFF):
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = shx[15:0]
 
@@ -20577,7 +20586,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPI (RV32)
@@ -20613,7 +20622,7 @@ NCLIPI performs an XLEN-wide narrowing signed clip with an immediate shift
 amount. The 64-bit source is read from the register pair designated by
 `rs1_p`. The value is arithmetically right-shifted by the 6-bit immediate, then
 clamped to the signed 32-bit range [-2^31^, 2^31^-1]. The 32-bit result is
-written to `rd`. If saturation occurs, `vxsat` is set.
+written to `rd`. If saturation occurs, `xsat` is set.
 
 Operation::
 
@@ -20626,16 +20635,16 @@ shamt = uimm6[5:0]
 shx = shift_bits_right_arith(s1, shamt)  // 64-bit arithmetic result
 
 if (shx <_s 0xFFFFFFFF80000000):
-    X[rd] = 0x80000000; vxsat = 1
+    X[rd] = 0x80000000; xsat = 1
 else if (shx >_s 0x000000007FFFFFFF):
-    X[rd] = 0x7FFFFFFF; vxsat = 1
+    X[rd] = 0x7FFFFFFF; xsat = 1
 else:
     X[rd] = shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIP.BS (RV32)
@@ -20672,7 +20681,7 @@ to 8-bit byte elements with a scalar shift amount. The 64-bit source is read
 from the register pair designated by `rs1_p`. Each 16-bit element is
 arithmetically right-shifted by the amount in `rs2[4:0]`, then clamped to the
 signed 8-bit range [-128, 127]. Four byte results are packed into `rd`. If any
-element saturates, `vxsat` is set.
+element saturates, `xsat` is set.
 
 Operation::
 
@@ -20686,9 +20695,9 @@ for i = 0 .. 3:
     s1_h = s1[(16*i+15):(16*i)]
     shx  = shift_bits_right_arith(s1_h, shamt)  // 16-bit arithmetic result
     if (shx <_s 0xFF80):
-        d[(8*i+7):(8*i)] = 0x80; vxsat = 1
+        d[(8*i+7):(8*i)] = 0x80; xsat = 1
     else if (shx >_s 0x007F):
-        d[(8*i+7):(8*i)] = 0x7F; vxsat = 1
+        d[(8*i+7):(8*i)] = 0x7F; xsat = 1
     else:
         d[(8*i+7):(8*i)] = shx[7:0]
 
@@ -20697,7 +20706,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIP.HS (RV32)
@@ -20734,7 +20743,7 @@ to 16-bit halfword elements with a scalar shift amount. The 64-bit source is
 read from the register pair designated by `rs1_p`. Each 32-bit element is
 arithmetically right-shifted by the amount in `rs2[4:0]`, then clamped to the
 signed 16-bit range [-32768, 32767]. Two halfword results are packed into `rd`.
-If any element saturates, `vxsat` is set.
+If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -20748,9 +20757,9 @@ for i = 0 .. 1:
     s1_w = s1[(32*i+31):(32*i)]
     shx  = shift_bits_right_arith(s1_w, shamt)  // 32-bit arithmetic result
     if (shx <_s 0xFFFF8000):
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if (shx >_s 0x00007FFF):
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = shx[15:0]
 
@@ -20759,7 +20768,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIP (RV32)
@@ -20795,7 +20804,7 @@ NCLIP performs an XLEN-wide narrowing signed clip with a scalar shift amount.
 The 64-bit source is read from the register pair designated by `rs1_p`. The
 value is arithmetically right-shifted by the amount in `rs2[5:0]`, then clamped
 to the signed 32-bit range [-2^31^, 2^31^-1]. The 32-bit result is written to
-`rd`. If saturation occurs, `vxsat` is set.
+`rd`. If saturation occurs, `xsat` is set.
 
 Operation::
 
@@ -20808,16 +20817,16 @@ shamt = X[rs2][5:0]
 shx = shift_bits_right_arith(s1, shamt)  // 64-bit arithmetic result
 
 if (shx <_s 0xFFFFFFFF80000000):
-    X[rd] = 0x80000000; vxsat = 1
+    X[rd] = 0x80000000; xsat = 1
 else if (shx >_s 0x000000007FFFFFFF):
-    X[rd] = 0x7FFFFFFF; vxsat = 1
+    X[rd] = 0x7FFFFFFF; xsat = 1
 else:
     X[rd] = shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPRI.B (RV32)
@@ -20858,7 +20867,7 @@ lanes from a 64-bit register-pair source using an immediate shift amount. Each
 rounded shifted value is then clipped to the signed 8-bit range [-128, 127] and
 packed into `rd`.
 
-When clipping occurs for any lane, the `vxsat` sticky flag is set to 1.
+When clipping occurs for any lane, the `xsat` sticky flag is set to 1.
 
 Operation::
 
@@ -20876,10 +20885,10 @@ for i = 0 .. 3:
     r   = (shx + 1)[16:1]                          // rounded 16-bit result
 
     if (r <_s 0xFF80):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x80
     else if (r >_s 0x007F):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x7F
     else:
         d[(8*i+7):(8*i)] = r[7:0]
@@ -20891,7 +20900,7 @@ Notes::
 
 * The source is taken from the register pair `{X[2*rs1_p+1], X[2*rs1_p]}`; if
   `rs1_p=0`, the source is treated as zero.
-* `vxsat` is set if any lane saturates; it is not cleared by this instruction.
+* `xsat` is set if any lane saturates; it is not cleared by this instruction.
 
 <<<
 ==== PNCLIPRI.H (RV32)
@@ -20928,7 +20937,7 @@ word elements to 16-bit halfword elements using an immediate shift amount. The
 64-bit source is read from the register pair designated by `rs1_p`. Each 32-bit
 element is arithmetically right-shifted with round-to-nearest-up, then clamped
 to the signed 16-bit range [-32768, 32767]. Two halfword results are packed
-into `rd`. If any element saturates, `vxsat` is set.
+into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -20944,9 +20953,9 @@ for i = 0 .. 1:
     shx       = shift_bits_right_arith(s1_w @ 0b0, shamt)   // 33-bit result
     round_shx = (shx + 1)[32:1]                           // round to nearest, ties up
     if (round_shx <_s 0xFFFF8000):
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if (round_shx >_s 0x00007FFF):
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = round_shx[15:0]
 
@@ -20955,7 +20964,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPRI (RV32)
@@ -20992,7 +21001,7 @@ immediate shift amount. The 64-bit source is read from the register pair
 designated by `rs1_p`. The value is arithmetically right-shifted with
 round-to-nearest-up by the 6-bit immediate, then clamped to the signed 32-bit
 range [-2^31^, 2^31^-1]. The 32-bit result is written to `rd`. If saturation
-occurs, `vxsat` is set.
+occurs, `xsat` is set.
 
 Operation::
 
@@ -21007,16 +21016,16 @@ shx       = shift_bits_right_arith(s1 @ 0b0, shamt)   // 65-bit result
 round_shx = (shx + 1)[64:1]                          // round to nearest, ties up
 
 if (round_shx <_s 0xFFFFFFFF80000000):
-    X[rd] = 0x80000000; vxsat = 1
+    X[rd] = 0x80000000; xsat = 1
 else if (round_shx >_s 0x000000007FFFFFFF):
-    X[rd] = 0x7FFFFFFF; vxsat = 1
+    X[rd] = 0x7FFFFFFF; xsat = 1
 else:
     X[rd] = round_shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPR.BS (RV32)
@@ -21055,7 +21064,7 @@ lanes from a 64-bit register-pair source using the shift amount in `rs2[4:0]`.
 Each rounded shifted value is then clipped to the signed 8-bit range [-128, 127]
 and packed into `rd`.
 
-When clipping occurs for any lane, the `vxsat` sticky flag is set to 1.
+When clipping occurs for any lane, the `xsat` sticky flag is set to 1.
 
 Operation::
 
@@ -21073,10 +21082,10 @@ for i = 0 .. 3:
     r   = (shx + 1)[16:1]                          // rounded 16-bit result
 
     if (r <_s 0xFF80):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x80
     else if (r >_s 0x007F):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0x7F
     else:
         d[(8*i+7):(8*i)] = r[7:0]
@@ -21088,7 +21097,7 @@ Notes::
 
 * The source is taken from the register pair `{X[2*rs1_p+1], X[2*rs1_p]}`; if
   `rs1_p=0`, the source is treated as zero.
-* `vxsat` is set if any lane saturates; it is not cleared by this instruction.
+* `xsat` is set if any lane saturates; it is not cleared by this instruction.
 
 <<<
 ==== PNCLIPR.HS (RV32)
@@ -21125,7 +21134,7 @@ word elements to 16-bit halfword elements using a scalar shift amount. The
 64-bit source is read from the register pair designated by `rs1_p`. Each 32-bit
 element is arithmetically right-shifted with round-to-nearest-up by the amount
 in `rs2[4:0]`, then clamped to the signed 16-bit range [-32768, 32767]. Two
-halfword results are packed into `rd`. If any element saturates, `vxsat` is
+halfword results are packed into `rd`. If any element saturates, `xsat` is
 set.
 
 Operation::
@@ -21142,9 +21151,9 @@ for i = 0 .. 1:
     shx       = shift_bits_right_arith(s1_w @ 0b0, shamt)   // 33-bit result
     round_shx = (shx + 1)[32:1]                           // round to nearest, ties up
     if (round_shx <_s 0xFFFF8000):
-        d[(16*i+15):(16*i)] = 0x8000; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x8000; xsat = 1
     else if (round_shx >_s 0x00007FFF):
-        d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = round_shx[15:0]
 
@@ -21153,7 +21162,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPR (RV32)
@@ -21190,7 +21199,7 @@ shift amount. The 64-bit source is read from the register pair designated by
 `rs1_p`. The value is arithmetically right-shifted with round-to-nearest-up by
 the amount in `rs2[5:0]`, then clamped to the signed 32-bit range
 [-2^31^, 2^31^-1]. The 32-bit result is written to `rd`. If saturation occurs,
-`vxsat` is set.
+`xsat` is set.
 
 Operation::
 
@@ -21205,16 +21214,16 @@ shx       = shift_bits_right_arith(s1 @ 0b0, shamt)   // 65-bit result
 round_shx = (shx + 1)[64:1]                          // round to nearest, ties up
 
 if (round_shx <_s 0xFFFFFFFF80000000):
-    X[rd] = 0x80000000; vxsat = 1
+    X[rd] = 0x80000000; xsat = 1
 else if (round_shx >_s 0x000000007FFFFFFF):
-    X[rd] = 0x7FFFFFFF; vxsat = 1
+    X[rd] = 0x7FFFFFFF; xsat = 1
 else:
     X[rd] = round_shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPIU.B (RV32)
@@ -21253,7 +21262,7 @@ PNCLIPIU.B performs a per-lane logical right shift of four 16-bit lanes from a
 64-bit register-pair source using an immediate shift amount. Each shifted value
 is then clipped to the unsigned 8-bit range [0, 255] and packed into `rd`.
 
-When clipping occurs for any lane, the `vxsat` sticky flag is set to 1.
+When clipping occurs for any lane, the `xsat` sticky flag is set to 1.
 
 Operation::
 
@@ -21267,7 +21276,7 @@ for i = 0 .. 3:
     shx = zext_32(h) >> shamt               // logical shift (unsigned)
 
     if (shx >_u 0x00FF):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0xFF
     else:
         d[(8*i+7):(8*i)] = shx[7:0]
@@ -21279,7 +21288,7 @@ Notes::
 
 * The source is taken from the register pair `{X[2*rs1_p+1], X[2*rs1_p]}`; if
   `rs1_p=0`, the source is treated as zero.
-* `vxsat` is set if any lane saturates; it is not cleared by this instruction.
+* `xsat` is set if any lane saturates; it is not cleared by this instruction.
 
 <<<
 ==== PNCLIPIU.H (RV32)
@@ -21292,7 +21301,7 @@ Encoding::
 
 PNCLIPIU.H is encoded using the OP-IMM-32 major opcode. It performs a per-word
 logical right shift by an immediate amount and clips each result to the unsigned
-16-bit range [0, 65535], setting `vxsat` on saturation.
+16-bit range [0, 65535], setting `xsat` on saturation.
 
 [wavedrom, ,svg]
 ....
@@ -21314,7 +21323,7 @@ Description::
 
 PNCLIPIU.H shifts each 32-bit word lane of the 64-bit register-pair source right
 logically by an immediate amount, then clips each shifted value to unsigned
-16-bit and packs the two halfwords into `rd`. The `vxsat` sticky flag is set if
+16-bit and packs the two halfwords into `rd`. The `xsat` sticky flag is set if
 any lane saturates.
 
 Operation::
@@ -21329,7 +21338,7 @@ for i = 0 .. 1:
     shx = zext_64(w) >> shamt
 
     if (shx >_u 0x0000FFFF):
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = 0xFFFF
     else:
         d[(16*i+15):(16*i)] = shx[15:0]
@@ -21339,7 +21348,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPIU (RV32)
@@ -21375,7 +21384,7 @@ NCLIPIU performs an XLEN-wide narrowing unsigned clip with an immediate shift
 amount. The 64-bit source is read from the register pair designated by
 `rs1_p`. The value is logically right-shifted by the 6-bit immediate, then
 clamped to the unsigned 32-bit range [0, 2^32^-1]. The 32-bit result is
-written to `rd`. If saturation occurs, `vxsat` is set.
+written to `rd`. If saturation occurs, `xsat` is set.
 
 Operation::
 
@@ -21388,14 +21397,14 @@ shamt = uimm6[5:0]
 shx = s1 >> shamt                      // logical shift
 
 if (shx >_u 0x00000000FFFFFFFF):
-    X[rd] = 0xFFFFFFFF; vxsat = 1
+    X[rd] = 0xFFFFFFFF; xsat = 1
 else:
     X[rd] = shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPU.BS (RV32)
@@ -21430,7 +21439,7 @@ Description::
 
 PNCLIPU.BS performs a per-lane logical right shift of four 16-bit lanes from a
 64-bit register-pair source using a shift amount from `rs2`. Each shifted value
-is clipped to the unsigned 8-bit range [0, 255] and packed into `rd`. The `vxsat`
+is clipped to the unsigned 8-bit range [0, 255] and packed into `rd`. The `xsat`
 sticky flag is set if any lane saturates.
 
 Operation::
@@ -21445,7 +21454,7 @@ for i = 0 .. 3:
     shx = (zext_32(h) >> shamt)[15:0]          // keep 16 bits
 
     if (shx >_u 0x00FF):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0xFF
     else:
         d[(8*i+7):(8*i)] = shx[7:0]
@@ -21455,7 +21464,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPU.HS (RV32)
@@ -21489,7 +21498,7 @@ Description::
 
 PNCLIPU.HS performs a per-word logical right shift of a 64-bit register-pair
 source using `rs2` as the shift amount, clips each lane to unsigned 16-bit, and
-packs the results into `rd`. The `vxsat` sticky flag is set on saturation.
+packs the results into `rd`. The `xsat` sticky flag is set on saturation.
 
 Operation::
 
@@ -21503,7 +21512,7 @@ for i = 0 .. 1:
     shx = zext_64(w) >> shamt
 
     if (shx >_u 0x0000FFFF):
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = 0xFFFF
     else:
         d[(16*i+15):(16*i)] = shx[15:0]
@@ -21513,7 +21522,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPU (RV32)
@@ -21526,7 +21535,7 @@ Encoding::
 
 NCLIPU is encoded using the OP-IMM-32 major opcode. It shifts a 64-bit register-pair
 source right logically by a shift amount from `rs2` and clips the result to the
-unsigned 32-bit range, setting `vxsat` on saturation.
+unsigned 32-bit range, setting `xsat` on saturation.
 
 [wavedrom, ,svg]
 ....
@@ -21547,7 +21556,7 @@ unsigned 32-bit range, setting `vxsat` on saturation.
 Description::
 
 NCLIPU performs a 64-bit logical right shift of the register-pair source and clips
-the result to 32-bit unsigned. The `vxsat` sticky flag is set if clipping occurs.
+the result to 32-bit unsigned. The `xsat` sticky flag is set if clipping occurs.
 
 Operation::
 
@@ -21559,7 +21568,7 @@ shamt = X[rs2][5:0]
 shx = s1 >> shamt
 
 if (shx >_u 0x00000000FFFFFFFF):
-    vxsat = 1
+    xsat = 1
     X[rd] = 0xFFFFFFFF
 else:
     X[rd] = shx[31:0]
@@ -21567,7 +21576,7 @@ else:
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPRIU.B (RV32)
@@ -21605,7 +21614,7 @@ Description::
 PNCLIPRIU.B performs a per-lane *rounded* logical right shift of four 16-bit lanes
 from a 64-bit register-pair source using an immediate shift amount. Each rounded
 shifted value is clipped to the unsigned 8-bit range [0, 255] and packed into
-`rd`. The `vxsat` sticky flag is set if any lane saturates.
+`rd`. The `xsat` sticky flag is set if any lane saturates.
 
 Operation::
 
@@ -21622,7 +21631,7 @@ for i = 0 .. 3:
     r   = (shx + 1)[16:1]                      // rounded 16-bit result
 
     if (r >_u 0x00FF):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0xFF
     else:
         d[(8*i+7):(8*i)] = r[7:0]
@@ -21632,7 +21641,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPRIU.H (RV32)
@@ -21670,7 +21679,7 @@ word elements to 16-bit halfword elements using an immediate shift amount. The
 64-bit source is read from the register pair designated by `rs1_p`. Each 32-bit
 element is logically right-shifted with round-to-nearest-up, then clamped to
 the unsigned 16-bit range [0, 65535]. Two halfword results are packed into
-`rd`. If any element saturates, `vxsat` is set.
+`rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -21686,7 +21695,7 @@ for i = 0 .. 1:
     shx       = (s1_w @ 0b0) >> shamt        // 33-bit logical shift
     round_shx = (shx + 1)[32:1]              // round to nearest, ties up
     if (round_shx >_u 0x0000FFFF):
-        d[(16*i+15):(16*i)] = 0xFFFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0xFFFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = round_shx[15:0]
 
@@ -21695,7 +21704,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPRIU (RV32)
@@ -21732,7 +21741,7 @@ immediate shift amount. The 64-bit source is read from the register pair
 designated by `rs1_p`. The value is logically right-shifted with
 round-to-nearest-up by the 6-bit immediate, then clamped to the unsigned
 32-bit range [0, 2^32^-1]. The 32-bit result is written to `rd`. If
-saturation occurs, `vxsat` is set.
+saturation occurs, `xsat` is set.
 
 Operation::
 
@@ -21747,14 +21756,14 @@ shx       = (s1 @ 0b0) >> shamt              // 65-bit logical shift
 round_shx = (shx + 1)[64:1]                  // round to nearest, ties up
 
 if (round_shx >_u 0x00000000FFFFFFFF):
-    X[rd] = 0xFFFFFFFF; vxsat = 1
+    X[rd] = 0xFFFFFFFF; xsat = 1
 else:
     X[rd] = round_shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPRU.BS (RV32)
@@ -21789,7 +21798,7 @@ Description::
 
 PNCLIPRU.BS performs a per-lane *rounded* logical right shift of four 16-bit lanes
 from a 64-bit register-pair source using a shift amount from `rs2`. Each rounded
-shifted value is clipped to [0, 255] and packed into `rd`. The `vxsat` sticky
+shifted value is clipped to [0, 255] and packed into `rd`. The `xsat` sticky
 flag is set if any lane saturates.
 
 Operation::
@@ -21806,7 +21815,7 @@ for i = 0 .. 3:
     r   = (shx + 1)[16:1]
 
     if (r >_u 0x00FF):
-        vxsat = 1
+        xsat = 1
         d[(8*i+7):(8*i)] = 0xFF
     else:
         d[(8*i+7):(8*i)] = r[7:0]
@@ -21816,7 +21825,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPRU.HS (RV32)
@@ -21854,7 +21863,7 @@ word elements to 16-bit halfword elements using a scalar shift amount. The
 64-bit source is read from the register pair designated by `rs1_p`. Each 32-bit
 element is logically right-shifted with round-to-nearest-up by the amount in
 `rs2[4:0]`, then clamped to the unsigned 16-bit range [0, 65535]. Two halfword
-results are packed into `rd`. If any element saturates, `vxsat` is set.
+results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -21870,7 +21879,7 @@ for i = 0 .. 1:
     shx       = (zero_extend(64, s1_w) @ 0b0) >> shamt   // 33-bit logical shift
     round_shx = (shx + 1)[32:1]                           // round to nearest, ties up
     if (round_shx >_u 0x0000FFFF):
-        d[(16*i+15):(16*i)] = 0xFFFF; vxsat = 1
+        d[(16*i+15):(16*i)] = 0xFFFF; xsat = 1
     else:
         d[(16*i+15):(16*i)] = round_shx[15:0]
 
@@ -21879,7 +21888,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== NCLIPRU (RV32)
@@ -21916,7 +21925,7 @@ scalar shift amount. The 64-bit source is read from the register pair
 designated by `rs1_p`. The value is logically right-shifted with
 round-to-nearest-up by the amount in `rs2[5:0]`, then clamped to the unsigned
 32-bit range [0, 2^32^-1]. The 32-bit result is written to `rd`. If
-saturation occurs, `vxsat` is set.
+saturation occurs, `xsat` is set.
 
 Operation::
 
@@ -21931,14 +21940,14 @@ shx       = (s1 @ 0b0) >> shamt              // 65-bit logical shift
 round_shx = (shx + 1)[64:1]                  // round to nearest, ties up
 
 if (round_shx >_u 0x00000000FFFFFFFF):
-    X[rd] = 0xFFFFFFFF; vxsat = 1
+    X[rd] = 0xFFFFFFFF; xsat = 1
 else:
     X[rd] = round_shx[31:0]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPP.B (RV64)
@@ -21971,7 +21980,7 @@ Description::
 PNCLIPP.B performs packed narrowing signed clip from 16-bit halfword elements
 to 8-bit byte elements. The 128-bit source is read from `rs2` and `rs1`. Each
 16-bit element is clamped to the signed 8-bit range [-128, 127]. Eight byte
-results are packed into `rd`. If any element saturates, `vxsat` is set.
+results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -21983,9 +21992,9 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 7:
     h = s[(16*i+15):(16*i)]
     if (h <_s 0xFF80):
-      d[(8*i+7):(8*i)] = 0x80; vxsat = 1;
+      d[(8*i+7):(8*i)] = 0x80; xsat = 1;
     else if (h >_s 0x007F):
-      d[(8*i+7):(8*i)] = 0x7F; vxsat = 1;
+      d[(8*i+7):(8*i)] = 0x7F; xsat = 1;
     else:
        d[(8*i+7):(8*i)] = h[7:0];
 
@@ -21994,7 +22003,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPP.H (RV64)
@@ -22027,7 +22036,7 @@ Description::
 PNCLIPP.H performs packed narrowing signed clip from 32-bit word elements
 to 16-bit halfword elements. The 128-bit source is read from `rs2` and `rs1`.
 Each 32-bit element is clamped to the signed 16-bit range [-32768, 32767]. Four
-halfword results are packed into `rd`. If any element saturates, `vxsat` is set.
+halfword results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -22039,9 +22048,9 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 3:
     w = s[(32*i+31):(32*i)]
     if (w <_s 0xFFFF8000):
-      d[(16*i+15):(16*i)] = 0x8000; vxsat = 1;
+      d[(16*i+15):(16*i)] = 0x8000; xsat = 1;
     else if (w >_s 0x00007FFF):
-      d[(16*i+15):(16*i)] = 0x7FFF; vxsat = 1;
+      d[(16*i+15):(16*i)] = 0x7FFF; xsat = 1;
     else:
        d[(16*i+15):(16*i)] = w[15:0];
 
@@ -22050,7 +22059,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPP.W (RV64)
@@ -22083,7 +22092,7 @@ Description::
 PNCLIPP.W performs packed narrowing signed clip from 64-bit doubleword elements
 to 32-bit word elements. The 128-bit source is read from `rs2` and `rs1`.
 Each 64-bit element is clamped to the signed 32-bit range [-2^31^, 2^31^-1].
-Two word results are packed into `rd`. If any element saturates, `vxsat` is set.
+Two word results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -22095,9 +22104,9 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 1:
     dw = s[(64*i+63):(64*i)]
     if (dw <_s 0xFFFFFFFF80000000):
-      d[(32*i+31):(32*i)] = 0x80000000; vxsat = 1;
+      d[(32*i+31):(32*i)] = 0x80000000; xsat = 1;
     else if (dw >_s 0x000000007FFFFFFF):
-      d[(32*i+31):(32*i)] = 0x7FFFFFFF; vxsat = 1;
+      d[(32*i+31):(32*i)] = 0x7FFFFFFF; xsat = 1;
     else:
        d[(32*i+31):(32*i)] = dw[31:0];
 
@@ -22106,7 +22115,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPUP.B (RV64)
@@ -22139,7 +22148,7 @@ Description::
 PNCLIPUP.B performs packed narrowing unsigned clip from 16-bit halfword elements
 to 8-bit byte elements. The 128-bit source is read from `rs2` and `rs1`. Each
 16-bit element is clamped to the unsigned 8-bit range [0, 255]. Eight byte
-results are packed into `rd`. If any element saturates, `vxsat` is set.
+results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -22151,7 +22160,7 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 7:
     h = s[(16*i+15):(16*i)]
     if (h >_u 0x00FF):
-      d[(8*i+7):(8*i)] = 0xFF; vxsat = 1;
+      d[(8*i+7):(8*i)] = 0xFF; xsat = 1;
     else:
        d[(8*i+7):(8*i)] = h[7:0];
 
@@ -22160,7 +22169,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPUP.H (RV64)
@@ -22193,7 +22202,7 @@ Description::
 PNCLIPUP.H performs packed narrowing unsigned clip from 32-bit word elements
 to 16-bit halfword elements. The 128-bit source is read from `rs2` and `rs1`.
 Each 32-bit element is clamped to the unsigned 16-bit range [0, 65535]. Four
-halfword results are packed into `rd`. If any element saturates, `vxsat` is set.
+halfword results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -22205,7 +22214,7 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 3:
     w = s[(32*i+31):(32*i)]
     if (w >_u 0x0000FFFF):
-      d[(16*i+15):(16*i)] = 0xFFFF; vxsat = 1;
+      d[(16*i+15):(16*i)] = 0xFFFF; xsat = 1;
     else:
        d[(16*i+15):(16*i)] = w[15:0];
 
@@ -22214,7 +22223,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PNCLIPUP.W (RV64)
@@ -22247,7 +22256,7 @@ Description::
 PNCLIPUP.W performs packed narrowing unsigned clip from 64-bit doubleword elements
 to 32-bit word elements. The 128-bit source is read from `rs2` and `rs1`.
 Each 64-bit element is clamped to the unsigned 32-bit range [0, 2^32^-1].
-Two word results are packed into `rd`. If any element saturates, `vxsat` is set.
+Two word results are packed into `rd`. If any element saturates, `xsat` is set.
 
 Operation::
 
@@ -22259,7 +22268,7 @@ s = X[rs2] @ X[rs1]
 for i = 0 .. 1:
     dw = s[(64*i+63):(64*i)]
     if (dw >_u 0x00000000FFFFFFFF):
-      d[(32*i+31):(32*i)] = 0xFFFFFFFF; vxsat = 1;
+      d[(32*i+31):(32*i)] = 0xFFFFFFFF; xsat = 1;
     else:
        d[(32*i+31):(32*i)] = dw[31:0];
 
@@ -22268,7 +22277,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 === Multiply High (same-width)
@@ -22322,7 +22331,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The result is equivalent to arithmetic right shift by 16 of the full 32-bit
   product, keeping the upper half.
 
@@ -22425,7 +22434,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The result is equivalent to extracting bits [31:16] of the full 32-bit
   mixed signed×unsigned product.
 
@@ -22621,7 +22630,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane result corresponds to rounding the 32-bit product before
   extracting bits [31:16].
 
@@ -22766,7 +22775,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane result corresponds to rounding the mixed signed×unsigned product
   before extracting bits [31:16].
 
@@ -22919,7 +22928,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane result corresponds to rounding the unsigned product before
   extracting bits [31:16].
 
@@ -23049,7 +23058,7 @@ Description::
 PMULQ.H performs a Q-format multiply on corresponding signed packed 16-bit
 halfword elements of `rs1` and `rs2`. It computes `(a * b) << 1` and keeps the
 upper 16 bits. When both inputs are the most negative value (0x8000), the
-result saturates to 0x7FFF and the `vxsat` overflow flag is set.
+result saturates to 0x7FFF and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -23063,7 +23072,7 @@ for i = 0 .. (XLEN/16 - 1):
     b = s2[(16*i+15):(16*i)]
     if (a == 0x8000) & (b == 0x8000):
         d[(16*i+15):(16*i)] = 0x7FFF
-        vxsat = 1
+        xsat = 1
     else:
         d[(16*i+15):(16*i)] = (signed(a) * signed(b))[30:15]
 
@@ -23072,7 +23081,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PMULQ.W (RV64)
@@ -23104,7 +23113,7 @@ Description::
 PMULQ.W performs a Q-format multiply on corresponding signed packed 32-bit
 word elements of `rs1` and `rs2`. It computes `(a * b) << 1` and keeps the
 upper 32 bits. When both inputs are the most negative value (0x80000000), the
-result saturates to 0x7FFFFFFF and the `vxsat` overflow flag is set.
+result saturates to 0x7FFFFFFF and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -23118,7 +23127,7 @@ for i = 0 .. 1:
     b = s2[(32*i+31):(32*i)]
     if (a == 0x80000000) & (b == 0x80000000):
         d[(32*i+31):(32*i)] = 0x7FFFFFFF
-        vxsat = 1
+        xsat = 1
     else:
         d[(32*i+31):(32*i)] = (signed(a) * signed(b))[62:31]
 
@@ -23127,7 +23136,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== MULQ (RV32)
@@ -23159,7 +23168,7 @@ Description::
 MULQ performs a Q-format multiply on the full signed XLEN-bit values of `rs1`
 and `rs2`. It computes `(a * b) << 1` and keeps the upper XLEN bits. When both
 inputs are the most negative value, the result saturates to the most positive
-value and the `vxsat` overflow flag is set.
+value and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -23169,14 +23178,14 @@ a = X[rs1]
 b = X[rs2]
 if (a == 0x80000000) & (b == 0x80000000):
     X[rd] = 0x7FFFFFFF
-    vxsat = 1
+    xsat = 1
 else:
     X[rd] = (signed(a) * signed(b))[62:31]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PMULQR.H
@@ -23210,7 +23219,7 @@ PMULQR.H performs lane-wise signed multiplication of packed 16-bit elements and
 returns a Q15-style rounded result per lane. For each lane, it adds 2^14^ to the
 32-bit product and extracts bits [30:15] (equivalently, a rounded arithmetic
 right shift by 15). If both inputs are `0x8000`, the result saturates to
-`0x7FFF` and the `vxsat` sticky flag is set.
+`0x7FFF` and the `xsat` sticky flag is set.
 
 Operation::
 
@@ -23224,7 +23233,7 @@ for i = 0 .. (XLEN/16 - 1):
     b = s2[(16*i+15):(16*i)]
 
     if (a == 0x8000) & (b == 0x8000):
-        vxsat = 1
+        xsat = 1
         d[(16*i+15):(16*i)] = 0x7FFF
     else:
         // signed 16x16 -> 32, add 2^14 for rounding, then take bits [30:15]
@@ -23236,7 +23245,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set if any lane saturates; it is not cleared by this instruction.
+* `xsat` is set if any lane saturates; it is not cleared by this instruction.
 * The saturation case corresponds to the only overflow scenario for signed Q15
   multiplication: (-1.0)×(-1.0).
 
@@ -23272,7 +23281,7 @@ PMULQR.W performs a rounding Q-format multiply on corresponding signed packed
 32-bit word elements of `rs1` and `rs2`. It computes `(a * b) << 1`, adds a
 rounding constant of 2^30^ before the shift, and keeps the upper 32 bits. When
 both inputs are the most negative value (0x80000000), the result saturates to
-0x7FFFFFFF and the `vxsat` overflow flag is set.
+0x7FFFFFFF and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -23286,7 +23295,7 @@ for i = 0 .. 1:
     b = s2[(32*i+31):(32*i)]
     if (a == 0x80000000) & (b == 0x80000000):
         d[(32*i+31):(32*i)] = 0x7FFFFFFF
-        vxsat = 1
+        xsat = 1
     else:
         d[(32*i+31):(32*i)] = (signed(a) * signed(b) + 2^30)[62:31]
 
@@ -23295,7 +23304,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== MULQR (RV32)
@@ -23328,7 +23337,7 @@ MULQR performs a rounding Q-format multiply on the full signed XLEN-bit values
 of `rs1` and `rs2`. It computes `(a * b) << 1`, adds a rounding constant of
 2^(XLEN-2) before the shift, and keeps the upper XLEN bits. When both inputs
 are the most negative value, the result saturates to the most positive value
-and the `vxsat` overflow flag is set.
+and the `xsat` overflow flag is set.
 
 Operation::
 
@@ -23338,14 +23347,14 @@ a = X[rs1]
 b = X[rs2]
 if (a == 0x80000000) & (b == 0x80000000):
     X[rd] = 0x7FFFFFFF
-    vxsat = 1
+    xsat = 1
 else:
     X[rd] = (signed(a) * signed(b) + 2^30)[62:31]
 ----
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 === Multiply-High Accumulate
@@ -23404,7 +23413,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -23560,7 +23569,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -23709,7 +23718,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -23859,7 +23868,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -24014,7 +24023,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -24164,7 +24173,7 @@ X[rd] = d
 
 Notes::
 
-* This instruction does not set `vxsat`.
+* This instruction does not set `xsat`.
 * The per-lane add wraps modulo 2^16^.
 
 <<<
@@ -28672,10 +28681,10 @@ for i = 0 .. (XLEN/32 - 1):
     // Multiply pairs, add products, and saturate to 32-bit signed range
     sum = signed(s1_h0) * signed(s2_h0) + signed(s1_h1) * signed(s2_h1)
     if sum > 2147483647:
-      vxsat = 1
+      xsat = 1
       sum = 2147483647
     else if sum < -2147483648:
-      vxsat = 1
+      xsat = 1
       sum = -2147483648
     d[(i*32+31):(i*32)] = sum
 
@@ -28684,7 +28693,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PM2SADD.HX
@@ -28737,10 +28746,10 @@ for i = 0 .. (XLEN/32 - 1):
     // Cross-multiply pairs, add products, and saturate to 32-bit signed range
     sum = signed(s1_h0) * signed(s2_h1) + signed(s1_h1) * signed(s2_h0)
     if sum > 2147483647:
-      vxsat = 1
+      xsat = 1
       sum = 2147483647
     else if sum < -2147483648:
-      vxsat = 1
+      xsat = 1
       sum = -2147483648
     d[(i*32+31):(i*32)] = sum
 
@@ -28749,7 +28758,7 @@ X[rd] = d
 
 Notes::
 
-* `vxsat` is set to 1 if saturation occurs in any element.
+* `xsat` is set to 1 if saturation occurs in any element.
 
 <<<
 ==== PM2ADDA.H
@@ -33304,7 +33313,7 @@ extension that adds double-wide multiply instructions:
 If the Zkt extension is implemented, these instruction's timing is independent
 of the data values in _rs1_ and _rs2_.
 
-All instructions that write VXSAT are excluded. Averaging, count sign bits,
+All instructions that write `xsat` are excluded. Averaging, count sign bits,
 maximum, minimum, reductions, and horizontal multiply-add are also excluded.
 
 The RV32 and RV64 columns below indicate the required XLEN for the instructions.
