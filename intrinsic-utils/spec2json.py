@@ -100,8 +100,10 @@ def parse_instructions(instr_str, availability):
     unannotated parts since the last annotation (backward-scan).
 
     A repeat count such as "2x `rev8`(RV32)" means the platform needs that
-    many of the listed instructions; it is returned as rv32_count or
-    rv64_count (1 when the spec gives no count).
+    many of its listed instructions; it is returned as rv32_count or
+    rv64_count (1 when the spec gives no count). The count applies to the
+    whole instruction list of that platform, so a platform can have only one
+    count: two different counts for the same platform raise ValueError.
     """
     if not instr_str or not instr_str.strip():
         return {"rv32": [], "rv64": [], "rv32_count": 1, "rv64_count": 1}
@@ -128,7 +130,7 @@ def parse_instructions(instr_str, availability):
             platform = f"rv{plat_match.group(1)}"
 
         count_match = re.match(r'[+\s]*(\d+)x\s', part)
-        count = int(count_match.group(1)) if count_match else 1
+        count = int(count_match.group(1)) if count_match else None
 
         parsed_parts.append({"insn": insn_str, "platform": platform, "count": count})
 
@@ -144,7 +146,7 @@ def parse_instructions(instr_str, availability):
     rv32_instrs = []
     rv64_instrs = []
     generic_instrs = []
-    counts = {"rv32": 1, "rv64": 1}
+    counts = {"rv32": None, "rv64": None}
 
     for i, pp in enumerate(parsed_parts):
         platform = assigned[i]
@@ -154,8 +156,12 @@ def parse_instructions(instr_str, availability):
             rv64_instrs.append(pp["insn"])
         else:
             generic_instrs.append(pp["insn"])
-        if pp["count"] != 1:
+        if pp["count"] is not None:
             for plat in ([platform] if platform else ["rv32", "rv64"]):
+                if counts[plat] not in (None, pp["count"]):
+                    raise ValueError(
+                        f"conflicting repeat counts {counts[plat]} and "
+                        f"{pp['count']} for {plat} in {instr_str!r}")
                 counts[plat] = pp["count"]
 
     # Assign generic instructions based on availability
@@ -174,13 +180,9 @@ def parse_instructions(instr_str, availability):
             rv32_instrs = generic_instrs[:]
             rv64_instrs = generic_instrs[:]
 
-    if not rv32_instrs:
-        counts["rv32"] = 1
-    if not rv64_instrs:
-        counts["rv64"] = 1
-
     return {"rv32": rv32_instrs, "rv64": rv64_instrs,
-            "rv32_count": counts["rv32"], "rv64_count": counts["rv64"]}
+            "rv32_count": counts["rv32"] if rv32_instrs and counts["rv32"] else 1,
+            "rv64_count": counts["rv64"] if rv64_instrs and counts["rv64"] else 1}
 
 
 def split_instruction_parts(s):
