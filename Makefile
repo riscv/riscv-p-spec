@@ -16,8 +16,8 @@ endif
 
 BUILD_DIR := build
 
-DOCS_PDF := $(DOCS:%.adoc=%.pdf)
-DOCS_HTML := $(DOCS:%.adoc=%.html)
+DOCS_PDF := $(DOCS:%.adoc=$(BUILD_DIR)/%.pdf)
+DOCS_HTML := $(DOCS:%.adoc=$(BUILD_DIR)/%.html)
 
 XTRA_ADOC_OPTS :=
 ASCIIDOCTOR_PDF := asciidoctor-pdf
@@ -28,7 +28,7 @@ OPTIONS := --trace \
            -a pdf-theme=docs-resources/themes/riscv-pdf.yml \
            -a pdf-fontsdir=docs-resources/fonts \
            $(XTRA_ADOC_OPTS) \
-           -D build \
+           -D $(BUILD_DIR) \
            --failure-level=ERROR
 REQUIRES := --require=asciidoctor-lists --require=asciidoctor-diagram
 
@@ -38,10 +38,10 @@ all: build
 
 build-docs: $(DOCS_PDF) $(DOCS_HTML)
 
-%.pdf: %.adoc
+$(BUILD_DIR)/%.pdf: %.adoc
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_PDF) $(OPTIONS) $(REQUIRES) $< $(DOCKER_QUOTE)
 
-%.html: %.adoc
+$(BUILD_DIR)/%.html: %.adoc
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_HTML) $(OPTIONS) $(REQUIRES) $< $(DOCKER_QUOTE)
 
 build:
