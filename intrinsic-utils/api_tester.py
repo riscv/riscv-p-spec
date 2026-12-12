@@ -54,10 +54,11 @@ def compile_one(args):
 
 
 def xlen_from_march(march):
-    """Infer XLEN from -march string."""
-    if "rv32" in march.lower():
+    """Infer XLEN from the ISA prefix of a -march string."""
+    march = march.lower()
+    if march.startswith("rv32"):
         return "32"
-    if "rv64" in march.lower():
+    if march.startswith("rv64"):
         return "64"
     return None
 
@@ -147,7 +148,7 @@ def main():
     is_clang = "clang" in result.stdout.lower() or "clang" in cc_basename
     has_riscv_prefix = cc_basename.startswith("riscv")
     if is_clang and not has_riscv_prefix:
-        xlen = "32" if "32" in args.march else "64"
+        xlen = xlen_from_march(args.march) or "64"
         clang_extra = [f"-target", f"riscv{xlen}-elf",
                        "-menable-experimental-extensions"]
         args.extra_opts = clang_extra + args.extra_opts
