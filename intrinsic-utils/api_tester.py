@@ -54,10 +54,11 @@ def compile_one(args):
 
 
 def xlen_from_march(march):
-    """Infer XLEN from -march string."""
-    if "rv32" in march.lower():
+    """Infer XLEN from the ISA prefix of a -march string."""
+    march = march.lower()
+    if march.startswith("rv32"):
         return "32"
-    if "rv64" in march.lower():
+    if march.startswith("rv64"):
         return "64"
     return None
 
