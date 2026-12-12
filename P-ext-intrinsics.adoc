@@ -35,9 +35,9 @@ specification. The implicit forms are intended to provide shorter names for
 source-level use, while the explicit forms provide the underlying
 non-overloaded interfaces.
 
-=== VXSAT
+=== Saturation flag (`xsat`)
 
-* TODO: How to handle VXSAT?
+* TODO: Specify how the intrinsics expose the `xsat` flag.
 
 <<<
 == Scalar Intrinsics
