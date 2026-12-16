@@ -110,6 +110,15 @@ def generate_test(intrinsic):
     arg_exprs = []
     for a in args:
         t = a["type"]
+        if t.startswith("const ") and t.endswith(" *"):
+            # A mutable buffer or null pointer would hide a missing const
+            # qualifier. Size the input array for the full packed load.
+            element_type = t.removesuffix(" *")
+            count = f"sizeof({ret_type}) / sizeof({element_type})"
+            lines.append(f'  {element_type} {a["name"]}[{count}] = {{0}};')
+            arg_exprs.append(a["name"])
+            continue
+
         val = DEFAULT_VALUES.get(t)
         if val is None:
             val = f"/* unknown type: {t} */ 0"

@@ -5027,16 +5027,16 @@ compiler cannot be prove the access is aligned. Compiler hints like
 | Prototype
 | Instruction
 
-| `int8x4_t __riscv_pld_i8x4(int8_t *p);`
+| `int8x4_t __riscv_pld_i8x4(const int8_t *p);`
 | `lw` or multiple loads and packs
 
-| `uint8x4_t __riscv_pld_u8x4(uint8_t *p);`
+| `uint8x4_t __riscv_pld_u8x4(const uint8_t *p);`
 | `lw` or multiple loads and packs
 
-| `int16x2_t __riscv_pld_i16x2(int16_t *p);`
+| `int16x2_t __riscv_pld_i16x2(const int16_t *p);`
 | `lw` or multiple loads and packs
 
-| `uint16x2_t __riscv_pld_u16x2(uint16_t *p);`
+| `uint16x2_t __riscv_pld_u16x2(const uint16_t *p);`
 | `lw` or multiple loads and packs
 |===
 
@@ -5048,22 +5048,22 @@ compiler cannot be prove the access is aligned. Compiler hints like
 | Prototype
 | Instruction
 
-| `int8x8_t __riscv_pld_i8x8(int8_t *p);`
+| `int8x8_t __riscv_pld_i8x8(const int8_t *p);`
 | `ld` or multiple loads and pack
 
-| `uint8x8_t __riscv_pld_u8x8(uint8_t *p);`
+| `uint8x8_t __riscv_pld_u8x8(const uint8_t *p);`
 | `ld` or multiple loads and pack
 
-| `int16x4_t __riscv_pld_i16x4(int16_t *p);`
+| `int16x4_t __riscv_pld_i16x4(const int16_t *p);`
 | `ld` or multiple loads and pack
 
-| `uint16x4_t __riscv_pld_u16x4(uint16_t *p);`
+| `uint16x4_t __riscv_pld_u16x4(const uint16_t *p);`
 | `ld` or multiple loads and pack
 
-| `int32x2_t __riscv_pld_i32x2(int32_t *p);`
+| `int32x2_t __riscv_pld_i32x2(const int32_t *p);`
 | `ld` or multiple loads and pack
 
-| `uint32x2_t __riscv_pld_u32x2(uint32_t *p);`
+| `uint32x2_t __riscv_pld_u32x2(const uint32_t *p);`
 | `ld` or multiple loads and pack
 |===
 
