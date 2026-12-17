@@ -4,7 +4,7 @@
 :toclevels: 3
 :imagesdir: docs-resources/images
 :title-logo-image: image:risc-v_logo.png["RISC-V International Logo",pdfwidth=3.25in,align=center]
-:revnumber: 0.6
+:revnumber: 0.61
 :xrefstyle: short
 
 This document is in the Developed state. The Development Milestone was approved by the
@@ -24,6 +24,7 @@ conform to the ratified standard.
 |0.20 |03/17/2026 | Craig Topper | Update PSATI* and SATI assembly syntax
 |0.21 |03/22/2026 | Craig Topper | Add instructions from John Hauser's 020 working draft.
 |0.6 |09/29/2026 |Rafael Sene |Development Milestone approved by the Task Group on 2026-09-28. Version and document state set to the Developed state per the RISC-V ratification policy.
+|0.61 |12/17/2026 |Jiawei |P instructions now report saturation in `xsat` instead of `vxsat`. Bit 0 of `xcsr` aliases the same flag.
 |===
 
 == Introduction
