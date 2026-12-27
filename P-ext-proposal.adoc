@@ -60,9 +60,20 @@ the misalignment.
 [[xsat-xcsr]]
 == Integer saturation flag (`xsat`) and control and status register (`xcsr`)
 
-The P extension provides two unprivileged read/write CSRs, `xsat` and
-`xcsr`. Bit 0 of `xsat` holds the accrued saturation flag for P
-instructions. All other bits of `xsat` are read-only zeros.
+The P extension provides the two unprivileged read/write (URW) CSRs
+listed in <<p-csrs>>. Both CSRs are XLEN bits wide.
+
+[[p-csrs]]
+.Proposed CSR addresses for the P extension
+[cols="15%,15%,15%,55%",options="header"]
+|===
+|Address |Privilege |Name |Description
+|`0x019` |URW |`xsat` |Accrued integer saturation flag
+|`0x01F` |URW |`xcsr` |Integer control and status register
+|===
+
+Bit 0 of `xsat` holds the accrued saturation flag for P instructions.
+The remaining bits, `xsat[XLEN-1:1]`, are read-only zeros.
 
 Bit 0 of `xcsr` is an alias for the same flag. A write to the flag
 through either CSR is visible through both.
