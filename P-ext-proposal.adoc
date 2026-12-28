@@ -43,7 +43,7 @@ these various DSP applications with lower power and higher performance.
 
 == P extension for Packed Single Instruction Multiple Data
 
-The P extension depends on Zmmul, Zba and Zbb extensions.
+The P extension depends on the Zicsr, Zmmul, Zba, and Zbb extensions.
 
 The P extension is defined for RV32 (RV32E?) and RV64.
 
